@@ -93,6 +93,9 @@ export async function createApp({ dataDir = process.env.DATA_DIR || './data', or
     return user;
   };
   const master = user => { if (user.role !== 'master') fail(403, 'Acesso exclusivo do master.'); };
+  const accountManager = user => { if (user.role !== 'master' && user.canManageUsers !== true) fail(403, 'Sem permissão para gerir contas.'); };
+  const manageable = (actor, target) => target && (actor.role === 'master' || (target.role === 'user' && target.canManageUsers !== true && target.createdBy === actor.id && target.id !== actor.id));
+
   const access = (mid, user, required = 'viewer') => {
     const item = store.management(mid);
     if (!item || !item.memberIds.includes(user.id)) fail(404, 'Gerenciamento não encontrado.');
@@ -252,28 +255,34 @@ export async function createApp({ dataDir = process.env.DATA_DIR || './data', or
         }
         if (path === '/api/push/config' && method === 'GET') return json(res, { enabled: pushReady, publicKey: pushReady ? vapidPublicKey : '' });
         if (path === '/api/users') {
-          master(user);
-          if (method === 'GET') return json(res, store.users());
+          accountManager(user);
+          if (method === 'GET') return json(res, store.users().filter(target => manageable(user,target)));
           if (method === 'POST') {
             const data = await body(req);
             const id = randomUUID(); const address = email(data.email);
             const name = text(data.name, 100);
             if (typeof data.password !== 'string' || data.password.length < 8 || data.password.length > 256) fail(400, 'A senha deve ter entre 8 e 256 caracteres.');
             const password = await hashPassword(data.password);
+            const actor = authenticate(req); accountManager(actor);
+            if (actor.mustChangePassword) fail(403, 'Altere sua senha temporária.');
+            if (actor.role !== 'master' && data.canManageUsers === true) fail(403, 'Somente o master pode delegar gestão de contas.');
             if (store.db.prepare('SELECT id FROM users WHERE email=?').get(address)) fail(409, 'E-mail já cadastrado.');
-            const profile = { name, email: address, role: 'user', active: true, mustChangePassword: true, canCreateManagement: data.canCreateManagement === true, createdAt: new Date().toISOString(), createdBy: user.id };
+            const profile = { name, email: address, role: 'user', active: true, mustChangePassword: true, canCreateManagement: actor.role === 'master' ? data.canCreateManagement === true : true, canManageUsers: actor.role === 'master' && data.canManageUsers === true, createdAt: new Date().toISOString(), createdBy: actor.id };
             store.db.prepare('INSERT INTO users(id,email,password,data) VALUES (?,?,?,?)').run(id, address, password, JSON.stringify(profile));
             return json(res, { uid: id }, 201);
           }
         }
         if (parts[1] === 'users' && parts.length === 3 && method === 'PATCH') {
-          master(user);
+          accountManager(user);
           const data = await body(req);
-          const target = store.user(parts[2]); if (!target) fail(404, 'Usuário não encontrado.');
-          if (target.role === 'master' && ('active' in data || 'canCreateManagement' in data)) fail(400, 'Não é permitido alterar permissões do master.');
+          const actor = authenticate(req); accountManager(actor);
+          if (actor.mustChangePassword) fail(403, 'Altere sua senha temporária.');
+          const target = store.user(parts[2]); if (!manageable(actor,target)) fail(404, 'Usuário não encontrado.');
+          if (actor.role !== 'master' && Object.keys(data).some(key => key !== 'name')) fail(403, 'Somente o master pode alterar e-mail, situação ou permissões.');
+          if (target.role === 'master' && ('active' in data || 'canCreateManagement' in data || 'canManageUsers' in data)) fail(400, 'Não é permitido alterar permissões do master.');
           const next = { ...target };
           for (const key of Object.keys(data)) {
-            if (['active','canCreateManagement'].includes(key) && typeof data[key] === 'boolean') next[key] = data[key];
+            if (['active','canCreateManagement','canManageUsers'].includes(key) && typeof data[key] === 'boolean') next[key] = data[key];
             else if (key === 'name') next.name = text(data.name,100);
             else if (key === 'email') next.email = email(data.email);
             else fail(400, 'Campo inválido.');
