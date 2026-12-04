@@ -1,3 +1,4 @@
+import { basketRoute } from './basket-comparison.mjs';
 import { randomUUID } from 'node:crypto';
 import { fail, text } from './domain.mjs';
 
@@ -56,6 +57,7 @@ export async function shoppingListsRoute({store,mid,user,method,parts,req,res,bo
   return json(res,{id},201);
  }
  if(!listId)fail(405,'Operação indisponível.');
+ if(parts.length===7&&parts[6]==='compare'&&method==='GET'){access(mid,user,'viewer');return basketRoute({store,mid,listId,req,res,json});}
  const getList=()=>{const l=db.prepare('SELECT * FROM shopping_lists WHERE id=? AND management_id=?').get(listId,mid);if(!l)fail(404,'Lista não encontrada.');return l;};
  if(parts.length===6&&method==='DELETE'){getList();db.prepare('DELETE FROM shopping_lists WHERE id=? AND management_id=?').run(listId,mid);return json(res,{ok:true});}
  if(parts.length===6&&method==='PATCH'){
