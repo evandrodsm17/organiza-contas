@@ -1,0 +1,39 @@
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtMonth=m=>m.slice(5,7)+'/'+m.slice(0,4);
+const fmtDate=d=>d.split('-').reverse().join('/');
+const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bahia'}).format(new Date());
+const icon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18M6 15l5-5 4 3 5-7"/><path d="M15 6h5v5"/></svg>';
+export function insightsView(){return '<section id="ocp-insights" class="ocp-panel oci-panel"><p>Carregando indicadores...</p></section>';}
+export function bindInsights(mid,hideAmounts=false){
+ const root=document.getElementById('ocp-insights');if(!root||!mid)return;
+ const money=n=>hideAmounts?'••••':Number(n).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+ const percent=n=>hideAmounts?'••••':(n>0?'+':'')+Number(n).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%';
+ const number=n=>Number(n).toLocaleString('pt-BR',{maximumFractionDigits:3});
+ const maxMonth=today().slice(0,7);let seq=0;
+ root.innerHTML=`<header class="oci-head"><span class="ocp-section-icon">${icon}</span><div><h3>Inteligência de Consumo</h3><p>Entenda seus gastos, acompanhe preços e planeje a próxima compra.</p></div><label>Mês de referência<input type="month" data-month min="2000-01" max="${maxMonth}" value="${maxMonth}"></label><button class="ocp-button ocp-button-secondary" data-refresh type="button">Atualizar</button></header><p class="oci-status" role="status" aria-live="polite"></p><div class="oci-content"></div>`;
+ const q=s=>root.querySelector(s),status=t=>{q('.oci-status').textContent=t;};
+ function metric(label,value,note=''){return `<div class="oci-metric"><small>${esc(label)}</small><strong>${value}</strong><span>${esc(note)}</span></div>`;}
+ function block(title,subtitle,content){return `<section class="oci-block"><h4>${title}</h4><p>${subtitle}</p>${content}</section>`;}
+ function render(d){
+  const inflation=d.inflation,coverage=inflation.coverage===null?'':number(inflation.coverage)+'% do gasto anterior em itens';
+  const max=Math.max(1,...d.monthly.map(m=>m.total)),catMax=Math.max(1,...d.categories.map(c=>c.total));
+  const monthly=hideAmounts?'<p class="oci-empty">Exiba os valores para visualizar o gráfico.</p>':`<div class="oci-bars">${d.monthly.map(m=>`<div class="oci-bar"><strong>${money(m.total)}</strong><div class="oci-track"><span style="height:${Math.max(0,Math.min(100,m.total/max*100))}%"></span></div><small>${fmtMonth(m.month)}</small><span>${m.receipts} compra(s)</span></div>`).join('')}</div>`;
+  const cats=d.categories.length?`<div class="oci-categories">${d.categories.map(c=>`<div><div class="oci-line"><strong>${esc(c.category)}</strong><strong>${money(c.total)}</strong></div>${hideAmounts?'':`<progress max="100" value="${c.total/catMax*100}" aria-label="Gasto por categoria"></progress>`}</div>`).join('')}</div>`:'<p class="oci-empty">Nenhum produto registrado no mês.</p>';
+  const top=d.top.length?d.top.map(p=>`<div class="oci-line"><div><strong>${esc(p.name)}</strong><small>${number(p.quantity)} ${esc(p.unit)} · ${p.count} compra(s) · ${esc(p.category)}</small></div><strong>${money(p.spent)}</strong></div>`).join(''):'<p class="oci-empty">Sem produtos no período.</p>';
+  const alerts=d.alerts.length?d.alerts.map(a=>`<div class="oci-line"><div><strong>${esc(a.name)}</strong><small>${fmtDate(a.previousDate)} → ${fmtDate(a.date)} · ${money(a.previous)} → ${money(a.latest)} / ${esc(a.unit)}</small></div><span class="oci-change ${hideAmounts?'':a.change>0?'up':'down'}">${percent(a.change)}</span></div>`).join(''):'<p class="oci-empty">Nenhuma variação de pelo menos 5% com dados suficientes.</p>';
+  const replenish=d.replenishment.length?d.replenishment.map(p=>`<div class="oci-line"><div><strong>${esc(p.name)}</strong><small>Última compra: ${fmtDate(p.lastDate)} · intervalo típico: ${p.interval} dias · ${p.observations} datas</small></div><div class="oci-right"><strong>${fmtDate(p.predicted)}</strong><small>${p.daysUntil<0?'Estimativa vencida há '+Math.abs(p.daysUntil)+' dia(s)':p.daysUntil===0?'Estimativa para hoje':'Em '+p.daysUntil+' dia(s)'}</small></div></div>`).join(''):'<p class="oci-empty">São necessárias pelo menos três datas de compra e intervalos relativamente regulares.</p>';
+  q('.oci-content').innerHTML=`<p class="oci-note">${fmtMonth(d.month)} · ${d.analyzed} compras analisadas${d.partial?' · mês em andamento até '+fmtDate(d.asOf):''}${d.limited?' · histórico limitado às últimas 500 compras':''}. Meses sem registros aparecem com zero; isso não confirma ausência de gastos.</p>
+  <div class="oci-metrics">${metric('Gastos no mês',money(d.total),d.receipts+' compras registradas')}${metric('Descontos registrados',money(d.discounts),'Descontos informados nos itens')}${metric('Variação da cesta pessoal',inflation.change===null?'—':percent(inflation.change),inflation.matched?inflation.matched+' produtos comparáveis · '+coverage:'Sem produtos comparáveis')}${metric('Oportunidade estimada',money(d.potential.total),d.potential.count+' produtos com diferença potencial')}</div>
+  <div class="oci-grid">${block('Evolução dos gastos','Totais das notas cadastradas nos últimos seis meses do período.',monthly)}${block('Gastos por categoria','Valores líquidos dos itens, sem ratear diferenças da nota.',cats+`<p class="oci-note">Total dos itens: ${money(d.itemsTotal)} · Diferença não classificada: ${money(d.unallocated)}.</p>`)}</div>
+  ${block('Inflação pessoal estimada','Comparação entre preços médios pagos pelos mesmos produtos em '+fmtMonth(d.previous)+' e '+fmtMonth(d.month)+', mantendo as quantidades anteriores.',`<p class="oci-note">Variação: <strong>${inflation.change===null?'Dados insuficientes':percent(inflation.change)}</strong> · ${inflation.matched} produtos · cobertura: ${coverage||'indisponível'}. Não é um índice oficial de inflação; descontos e lojas diferentes podem influenciar. ${d.partial?'O mês selecionado ainda está incompleto.':''}</p>`)}
+  <div class="oci-grid">${block('Produtos mais recorrentes','Ordenados pela frequência de compras do mês; unidades diferentes não são somadas.',top)}${block('Alertas de preços','Variações a partir de 5% entre as duas últimas datas de compra, com último registro nos últimos 60 dias do período.',alerts)}</div>
+  ${block('Previsão de reposição','Sugestões com base no intervalo mediano entre compras. Não representa estoque real nem validade dos alimentos.',replenish)}
+  ${block('Economia potencial','Simulação retrospectiva usando o menor último preço registrado em outra loja ou na própria loja, entre registros dos últimos 60 dias do período.',`<p class="oci-note">Oportunidade estimada: <strong>${money(d.potential.total)}</strong> em ${d.potential.count} produto(s). Não é economia realizada, não garante que o preço estava disponível na data da compra e não inclui transporte.</p>`)}`;
+ }
+ async function load(){
+  const current=++seq,m=q('[data-month]').value;if(!m||m>maxMonth){status('Selecione um mês válido.');return;}
+  status('Calculando indicadores...');q('[data-refresh]').disabled=true;
+  try{const r=await fetch('/api/managements/'+encodeURIComponent(mid)+'/purchases/insights?'+new URLSearchParams({month:m}),{credentials:'same-origin',headers:{'X-Organiza-Request':'1'}});const data=await r.json();if(current!==seq||!root.isConnected)return;if(!r.ok)throw Error(data.error||'Não foi possível carregar o painel.');render(data);status('');}catch(e){if(current===seq){q('.oci-content').replaceChildren();status(e.message);}}finally{if(current===seq)q('[data-refresh]').disabled=false;}
+ }
+ q('[data-month]').onchange=load;q('[data-refresh]').onclick=load;root.addEventListener('insights-refresh',load);load();
+}
