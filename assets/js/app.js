@@ -563,7 +563,7 @@ function renderApp() {
   ${state.view === "dashboard" ? onboarding.card() : ""}${state.view === "purchases" ? purchasesView() : state.view === "users" ? renderUsers() : state.view === "settings" ? renderSettings(monthName) : state.view === "planning" ? renderCashPlanning() : state.view === "calendar" ? renderCalendar(monthName) : state.view === "cards" ? renderCardsCenter(monthName) : state.view === "spaces" ? renderManagementCenter() : state.view === "recurrences" ? renderRecurrenceCenter() : state.view === "goals" ? renderGoalsCenter() : state.view === "comparison" ? renderMonthlyComparison() : renderDashboard(monthName)}${footerView()}</main></div><div id="modalRoot"></div>`;
   bindFooter(app);
   bindShell();
-  if (state.view === "purchases") bindPurchases(state.selected?.id, canEdit(), state.hideAmounts);
+  if (state.view === "purchases") bindPurchases(state.selected?.id, canEdit(), state.hideAmounts, toast);
   onboarding.bind();
 }
 
@@ -4260,7 +4260,7 @@ function toast(message, type = "success") {
   el.className = `toast ${type}`;
   el.textContent = message;
   toastArea.append(el);
-  setTimeout(() => el.remove(), 4000);
+  setTimeout(() => el.remove(), type === 'danger' || type === 'warning' ? 6500 : 4000);
 }
 function serviceError(error) {
   console.error(error);
