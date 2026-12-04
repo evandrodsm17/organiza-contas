@@ -70,3 +70,34 @@ test('catalog category customization is scoped and searchable',async()=>{
  await assert.rejects(route('a','PATCH',[id],{category:'inventada'}),{status:400});
  }finally{db.close();}
 });
+
+import { compareBasket, basketRoute } from '../server/basket-comparison.mjs';
+import { basketView, bindBasket } from '../assets/js/basket-comparison.js';
+const basketItems=[{id:'a',name:'Arroz 1kg',unit:'UN',quantity:2},{id:'b',name:'Feijão 1kg',unit:'UN',quantity:1,checked:true}];
+const basketReceipt=(id,store,date,items,cnpj='')=>({id,store,date,cnpj,items:items.map(([name,unitPrice,discount=0,unit='UN',gtin=''])=>({name,unitPrice,quantity:1,discount,unit,gtin}))});
+test('basket comparison never ranks incomplete baskets as cheaper',()=>{
+ const receipts=[basketReceipt('p1','A','2026-12-01',[['Arroz 1kg',5],['Feijão 1kg',9]]),basketReceipt('p2','B','2026-12-01',[['Arroz 1kg',6],['Feijão 1kg',7]]),basketReceipt('p3','C','2026-12-01',[['Arroz 1kg',2]]),basketReceipt('p4','D','2026-09-01',[['Arroz 1kg',1],['Feijão 1kg',1]])];
+ const r=compareBasket(basketItems,receipts,{asOf:'2026-12-04',days:60});
+ assert.equal(r.completeCount,2);assert.deepEqual(r.cheapest,{key:'name:b',store:'B',total:19});
+ assert.equal(r.savings,0);assert.equal(r.stores.find(x=>x.store==='C').total,4);assert.equal(r.stores.find(x=>x.store==='C').complete,false);
+ assert.equal(r.stores.find(x=>x.store==='D').stale,2);assert.equal(r.split.total,11);
+ const pending=compareBasket(basketItems,receipts,{asOf:'2026-12-04',days:60,remaining:true});assert.equal(pending.totalItems,1);assert.equal(pending.cheapest.store,'C');
+ assert.match(basketView(),/data-basket/);assert.equal(typeof bindBasket,'function');
+});
+test('basket uses latest net price, rejects wrong unit, future and ambiguous matches',()=>{
+ const receipts=[basketReceipt('a','X','2026-11-01',[['Arroz 1kg',1]]),basketReceipt('b','X','2026-12-01',[['Arroz 1kg',8,1]]),basketReceipt('c','X','2026-12-20',[['Arroz 1kg',.5]]),basketReceipt('d','Y','2026-12-01',[['Feijão 1kg',2,0,'KG']])];
+ const r=compareBasket(basketItems,receipts,{asOf:'2026-12-04',days:60});assert.equal(r.cheapest,null);assert.equal(r.split,null);assert.equal(r.stores[0].total,14);assert.equal(r.unmatched[0].name,'Feijão 1kg');
+ const ambiguous=compareBasket([basketItems[0]],[...receipts,basketReceipt('e','Z','2026-12-01',[['Arroz 1kg',4,0,'UN','7891234567895']])],{asOf:'2026-12-04'});assert.equal(ambiguous.unmatched[0].reason,'ambiguous');
+ assert.throws(()=>compareBasket(basketItems,receipts,{days:99}),{status:400});
+});
+test('basket endpoint cannot read another management list or receipts',()=>{
+ const db=new DatabaseSync(':memory:');try{
+ db.exec("PRAGMA foreign_keys=ON; CREATE TABLE managements(id TEXT PRIMARY KEY); INSERT INTO managements VALUES ('a'),('b'); CREATE TABLE purchases(id TEXT,management_id TEXT,data TEXT);");initShoppingLists(db);
+ db.prepare('INSERT INTO shopping_lists VALUES (?,?,?,?,?)').run('l','a','Semana',5000,'2026-12-01');
+ db.prepare('INSERT INTO shopping_list_items VALUES (?,?,?,?,?,?,?,?)').run('i','l','Arroz 1kg',1,'UN',null,0,'2026-12-01');
+ const current=new Date().toISOString().slice(0,10);
+ db.prepare('INSERT INTO purchases VALUES (?,?,?)').run('p','b',JSON.stringify(basketReceipt('p','Outro mercado',current,[['Arroz 1kg',1]])));
+ const route=mid=>basketRoute({store:{db},mid,listId:'l',req:{url:'/compare?days=60'},json:(_,v)=>v});
+ assert.equal(route('a').receipts,0);assert.equal(route('a').cheapest,null);assert.throws(()=>route('b'),{status:404});
+ }finally{db.close();}
+});
