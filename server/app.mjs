@@ -1,3 +1,4 @@
+import appPackage from '../package.json' with { type: 'json' };
 import { initializePurchases, purchasesRoute } from './purchases.mjs';
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
@@ -150,7 +151,7 @@ export async function createApp({ dataDir = process.env.DATA_DIR || './data', or
         if (req.headers.origin !== origin) fail(403, 'Origem da requisição inválida.');
         if (req.headers['x-organiza-request'] !== '1') fail(403, 'Requisição inválida.');
       }
-      if (path === '/api/health' && method === 'GET') { store.db.prepare('SELECT 1').get(); return json(res, { ok: true, revision: process.env.APP_REVISION || 'local' }); }
+      if (path === '/api/health' && method === 'GET') { store.db.prepare('SELECT 1').get(); return json(res, { ok: true, version: appPackage.version, revision: process.env.APP_REVISION || 'local' }); }
       if (path === '/api/auth/config' && method === 'GET') return json(res, { google: Boolean(googleClientId && googleClientSecret) });
       if (path === '/api/auth/login' && method === 'POST') {
         rateLimit(req);
