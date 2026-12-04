@@ -35,15 +35,15 @@ function canvasCodes(source,w,h,canvas,decoder,crop=false){
 export async function scanReceiptPhoto(file){
  if(!file||file.size>15*1024*1024)throw Error('Selecione uma imagem de até 15 MB.');
  if(file.type&&!file.type.startsWith('image/'))throw Error('Selecione uma imagem.');
- let bitmap=null,source=null,objectUrl='';
+ let bitmap=null,source=null;
  try{
   if(typeof createImageBitmap==='function'){try{bitmap=await createImageBitmap(file);source=bitmap;}catch{}}
-  if(!source){objectUrl=URL.createObjectURL(file);source=new Image();source.src=objectUrl;await source.decode();}
+  if(!source){const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Não foi possível ler a imagem.'));reader.readAsDataURL(file);});source=new Image();source.src=dataUrl;await source.decode();}
   const detector=await nativeDetector();
   if(detector){try{const found=pickReceipt(await detector.detect(source));if(found)return found;}catch{}}
   const decoder=await fallbackDecoder(),canvas=document.createElement('canvas'),w=source.width||source.naturalWidth,h=source.height||source.naturalHeight;
   return pickReceipt(canvasCodes(source,w,h,canvas,decoder))||pickReceipt(canvasCodes(source,w,h,canvas,decoder,true));
- }finally{bitmap?.close();if(objectUrl)URL.revokeObjectURL(objectUrl);}
+ }finally{bitmap?.close();}
 }
 export function bindReceiptScanner(root,{onResult,onStatus,isActive}){
  const panel=root.querySelector('[data-scanner]');if(!panel)return {stop(){}};
