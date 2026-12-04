@@ -8,12 +8,13 @@ export function validKey(key){
  const digit=11-sum%11;return Number(key[43])===(digit>=10?0:digit);
 }
 export function inspectBahiaQr(raw){
- const s=String(raw??'').trim();let key='',parts=[];
+ const s=String(raw??'').trim();let key='',parts=[],portal=BA_PORTAL;
  if(/^\d{44}$/.test(s))key=s;
  else{
   try{
    const u=new URL(s);
    if(s.length>2048||!['https:','http:'].includes(u.protocol)||u.hostname!=='nfe.sefaz.ba.gov.br'||u.port||u.username||u.password||!paths.has(u.pathname.toLowerCase()))return {key:'',error:'Endereço de consulta não reconhecido da SEFAZ-BA.'};
+   portal=u.pathname.toLowerCase()===new URL(BA_KEY_PORTAL).pathname.toLowerCase()?BA_KEY_PORTAL:BA_PORTAL;
    if(u.searchParams.getAll('p').length!==1)return {key:'',error:'QR Code sem parâmetro de consulta válido.'};
    parts=(u.searchParams.get('p')||'').split('|');key=parts[0];
   }catch{return {key:'',error:'Informe o link completo do QR Code ou a chave de 44 dígitos.'};}
@@ -33,5 +34,5 @@ export function inspectBahiaQr(raw){
   if(isOffline)return bad('QR Code versão 3 em contingência ainda não suportado para importação automática. Consulte pela chave.');
   if(parts.length!==3)return bad('QR Code versão 3 inválido. Consulte pela chave.');
  }else return bad('Versão do QR Code não suportada. Consulte pela chave.');
- return {key,url:BA_PORTAL+'?'+new URLSearchParams({p:parts.join('|')})};
+ return {key,url:portal+'?p='+parts.join('|')};
 }
