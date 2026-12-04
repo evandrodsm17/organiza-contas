@@ -48,7 +48,7 @@ export async function purchasesRoute({store,mid,user,method,parts,req,res,body,j
   if(parts.length===5 && parts[4]==='lookup' && method==='POST') {
     const input=await body(req);
     access(mid,user,'editor');
-    return json(res,await lookupBahia(input.qr));
+    return json(res,await lookupBahia(input.qr,fetch,{allowHttp:input.allowHttp===true}));
   }
   if(parts.length===4 && method==='GET') {
     return json(res,db.prepare('SELECT id,data FROM purchases WHERE management_id=? ORDER BY json_extract(data,\'$.date\') DESC, id DESC LIMIT 500').all(mid).map(r=>({...JSON.parse(r.data),id:r.id})));

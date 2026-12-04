@@ -264,3 +264,29 @@ test('lookup follows only allowlisted HTTPS redirects with identical QR payload'
   let n=0;await assert.rejects(lookupBahia(qr,async()=>{n++;return new Response('',{status:302,headers:{location}});}),{status:422});assert.equal(n,1);
  }
 });
+
+import { connectionReason } from '../server/nfce-ba.mjs';
+test('HTTP lookup requires explicit authorization and an original official HTTP QR',async()=>{
+ const original='http://nfe.sefaz.ba.gov.br/servicos/nfce/modulos/geral/NFCEC_consulta_chave_acesso.aspx?p='+key+'|2|1|1|'+'A'.repeat(40);
+ const visited=[];
+ const response=async(url)=>{visited.push(new URL(url));return new Response(html,{headers:{'content-type':'text/html'}});};
+ assert.equal((await lookupBahia(original,response)).transport,'https');
+ assert.equal(visited[0].protocol,'https:');
+ const alt=await lookupBahia(original,response,{allowHttp:true});
+ assert.equal(alt.transport,'http-opt-in');assert.equal(alt.items.length,1);
+ assert.equal(visited[1].protocol,'http:');assert.equal(visited[1].hostname,'nfe.sefaz.ba.gov.br');
+ assert.equal(visited[1].searchParams.get('p'),new URL(original).searchParams.get('p'));
+ await assert.rejects(lookupBahia(qr,response,{allowHttp:true}),{status:400});
+ await assert.rejects(lookupBahia(original.replace('nfe.sefaz.ba.gov.br','example.com'),response,{allowHttp:true}),{status:400});
+ assert.equal(visited.length,2);
+});
+test('lookup distinguishes TLS failures and never silently downgrades to HTTP',async()=>{
+ const original=qr.replace('https:','http:');let calls=0;
+ await assert.rejects(lookupBahia(original,async url=>{
+  calls++;assert.equal(new URL(url).protocol,'https:');
+  throw Object.assign(new TypeError('fetch failed'),{cause:{code:'UNABLE_TO_VERIFY_LEAF_SIGNATURE'}});
+ }),{status:502,message:/HTTPS \(certificado TLS não validado\)/});
+ assert.equal(calls,1);
+ assert.equal(connectionReason({cause:{code:'ENOTFOUND'}}),'falha de DNS');
+ assert.equal(connectionReason({name:'TimeoutError'}),'tempo limite excedido');
+});
