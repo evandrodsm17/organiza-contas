@@ -29,7 +29,7 @@ async function detectWithDeadline(detector,source){
  let timer;try{return await Promise.race([detector.detect(source),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('native timeout')),1200);})]);}finally{clearTimeout(timer);}
 }
 async function nativeDetector(){
- try{const D=globalThis.BarcodeDetector;if(!D)return null;if(D.getSupportedFormats&&!(await D.getSupportedFormats()).includes('qr_code'))return null;return new D({formats:['qr_code']});}catch{return null;}
+ try{const D=globalThis.BarcodeDetector;if(!D)return null;if(D.getSupportedFormats){let timer;try{const formats=await Promise.race([D.getSupportedFormats(),new Promise(resolve=>{timer=setTimeout(()=>resolve([]),1000);})]);if(!formats.includes('qr_code'))return null;}finally{clearTimeout(timer);}}return new D({formats:['qr_code']});}catch{return null;}
 }
 export function canvasCodes(source,w,h,canvas,decoder,crop=false){
  if(!decoder||!w||!h)return [];
@@ -99,7 +99,7 @@ export function bindReceiptScanner(root,{onResult,onStatus,isActive}){
    starting=false;hint.textContent='Centralize o QR Code. Mantenha a nota firme e evite reflexos.';
    await Promise.all([native,decoding]);if(session!==token)return;capture.disabled=false;
    if(!detector&&!decoder){stop();onStatus('Não foi possível carregar o leitor QR. Tente novamente ou importe XML.');return;}
-   let attempts=0;
+   let attempts=0,manualRequested=false;
    async function readFrame(manual=false){
     if(reading||session!==token||video.readyState<2||!video.videoWidth)return false;
     reading=true;
@@ -122,11 +122,11 @@ export function bindReceiptScanner(root,{onResult,onStatus,isActive}){
      return false;
     }finally{if(session===token)reading=false;}
    }
-   capture.onclick=()=>readFrame(true);
+   capture.onclick=()=>{manualRequested=true;hint.textContent='Analisando o próximo quadro…';};
    switchBtn.onclick=()=>{const next=cameraIds[(cameraIds.indexOf(selectedCamera)+1)%cameraIds.length];stop();selectedCamera=next;start();};
    async function tick(){
     if(session!==token||!isActive()||!root.isConnected){if(session===token)stop();return;}
-    await readFrame();
+    const manual=manualRequested;manualRequested=false;await readFrame(manual);
     if(session===token)timer=setTimeout(tick,200);
    }
    tick();
