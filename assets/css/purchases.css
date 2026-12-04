@@ -214,3 +214,5 @@ html[data-theme="dark"] .oc-purchases .ocp-remove{color:#fb9b9e}
 .oc-purchases .ocp-form .oc-scan-tools label[data-zoom-wrap]{flex:1 1 110px;min-width:110px;display:grid;grid-template-columns:1fr auto;gap:3px 7px}
 .oc-purchases .ocp-form .oc-scan-tools input[type=range]{grid-column:1/-1;appearance:auto;padding:0;height:25px;min-height:25px;background:transparent;border:0;box-shadow:none;accent-color:#14765c}
 @media(max-width:480px){.oc-scan-preview{height:280px}.oc-scan-tools button{flex:1 1 auto}.oc-scan-tools label[data-zoom-wrap]{flex-basis:100%}}
+
+.oc-purchases .oc-scanner video{object-fit:contain}.oc-purchases [data-qr-diagnostic][hidden]{display:none!important}.oc-purchases [data-qr-diagnostic]{display:grid;gap:8px;padding:10px;border:1px solid var(--ocp-border);border-radius:10px;min-width:0}.oc-purchases [data-qr-raw]{width:100%;resize:vertical;overflow-wrap:anywhere;font-size:12px;line-height:1.5;padding:8px;border:1px solid var(--ocp-border);border-radius:8px;background:var(--ocp-soft);color:inherit}.oc-scanner [data-scan-diagnostics]{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
