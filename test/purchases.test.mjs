@@ -160,3 +160,24 @@ test('incomplete Bahia QR is detected locally and never queried',async()=>{
  assert.equal(qrPayload(key),null);
  await assert.rejects(lookupBahia(incomplete,async()=>{assert.fail('incomplete QR must not trigger fetch');}),{status:400});
 });
+
+import { scannerView, cameraOptions, pickReceipt } from '../assets/js/receipt-scanner.js';
+test('scanner detects supported camera controls and safely handles unsupported browsers',()=>{
+ assert.deepEqual(cameraOptions({}),{torch:false,focus:null,zoom:null});
+ assert.deepEqual(cameraOptions({torch:[false,true],focusMode:['single-shot','continuous'],zoom:{min:1,max:5,step:.1}}),{torch:true,focus:'continuous',zoom:{min:1,max:5,step:.1}});
+ assert.equal(cameraOptions({torch:false,focusMode:['manual'],zoom:{min:1,max:1}}).zoom,null);
+ assert.match(scannerView(),/data-torch/);assert.match(scannerView(),/data-focus/);assert.match(scannerView(),/data-zoom/);
+});
+test('scanner ignores unrelated codes and prefers a complete valid fiscal QR',()=>{
+ const full='https://nfe.sefaz.ba.gov.br/servicos/nfce/qrcode.aspx?p='+key+'|3|1';
+ const truncated='https://nfe.sefaz.ba.gov.br/servicos/nfce/qrcode.aspx?p='+key+'|2';
+ assert.equal(pickReceipt([{rawValue:'https://example.com'}]),null);
+ assert.equal(pickReceipt([{rawValue:truncated},{rawValue:full}]).raw,full);
+ assert.equal(pickReceipt([truncated]).info.key,key);
+ assert.match(pickReceipt([truncated]).info.error,/incompleto/);
+});
+test('local QR decoder loads without an external service',async()=>{
+ const old=globalThis.self;globalThis.self=globalThis;
+ try{await import('../assets/js/vendor/jsQR.js');assert.equal(typeof globalThis.jsQR,'function');assert.equal(globalThis.jsQR(new Uint8ClampedArray(80*80*4).fill(255),80,80),null);}
+ finally{delete globalThis.jsQR;if(old===undefined)delete globalThis.self;else globalThis.self=old;}
+});
