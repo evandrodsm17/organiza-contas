@@ -207,3 +207,25 @@ test('jsQR decodes a rendered synthetic NFC-e QR image with exact original conte
   assert.equal(result.info.key,key);assert.match(result.info.error,/incompleto/);
  }finally{delete globalThis.jsQR;if(old===undefined)delete globalThis.self;else globalThis.self=old;}
 });
+
+import { photoRegions, scanPhotoRegions } from '../assets/js/receipt-scanner.js';
+test('whole receipt search covers off-center QR in portrait and landscape',async()=>{
+ for(const [w,h] of [[1200,2400],[2400,1200]]){
+  const regions=photoRegions(w,h);
+  assert.ok(regions.length>2&&regions.length<=65);
+  assert.ok(regions.some(r=>r.x>0&&r.y>0&&r.x+r.w===w&&r.y+r.h===h));
+  for(const r of regions)assert.ok(r.x>=0&&r.y>=0&&r.x+r.w<=w&&r.y+r.h<=h);
+  const qrX=w-230,qrY=h-230;let matched=false;
+  const canvas={getContext:()=>({drawImage(_,x,y,sw,sh){matched=sw<w&&sh<h&&x<=qrX&&y<=qrY&&x+sw>=qrX+180&&y+sh>=qrY+180;},getImageData:()=>({data:new Uint8ClampedArray(4),width:1,height:1})})};
+  let progress=0;
+  const found=await scanPhotoRegions({},w,h,canvas,()=>matched?{data:qr}:null,{onProgress:()=>progress++});
+  assert.equal(found.raw,qr);assert.ok(progress>0);
+ }
+ assert.equal(await scanPhotoRegions({},1200,2400,{},()=>{assert.fail('cancelled scan must not decode');},{isActive:()=>false}),null);
+});
+test('purchase scanner reports status through global toast and keeps progress inline',()=>{
+ const purchases=readFileSync(new URL('../assets/js/purchases.js',import.meta.url),'utf8');
+ const app=readFileSync(new URL('../assets/js/app.js',import.meta.url),'utf8');
+ assert.match(purchases,/onStatus:scanStatus/);assert.match(purchases,/notify\(message,type\)/);
+ assert.match(app,/bindPurchases\(state.selected\?\.id, canEdit\(\), state.hideAmounts, toast\)/);
+});
