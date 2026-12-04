@@ -290,3 +290,28 @@ test('lookup distinguishes TLS failures and never silently downgrades to HTTP',a
  assert.equal(connectionReason({cause:{code:'ENOTFOUND'}}),'falha de DNS');
  assert.equal(connectionReason({name:'TimeoutError'}),'tempo limite excedido');
 });
+
+import { resolveReceiptRedirect } from '../server/nfce-ba.mjs';
+test('official HTTP redirects are allowed only in authorized HTTP sessions',async()=>{
+ const original=qr.replace('https:','http:'),payload=new URL(original).searchParams.get('p');
+ const target=BA_KEY_PORTAL.replace('https:','http:')+'?AspxAutoDetectCookieSupport=1&p='+payload;
+ assert.equal(resolveReceiptRedirect(original,target,payload,{allowHttp:true}).url,target);
+ assert.ok(resolveReceiptRedirect(original,target,payload).error);
+ assert.ok(resolveReceiptRedirect(qr,target,payload,{allowHttp:true}).error);
+ assert.ok(resolveReceiptRedirect(original,target+'&other=1',payload,{allowHttp:true}).error);
+ assert.ok(resolveReceiptRedirect(original,'https://example.com/?p='+payload,payload,{allowHttp:true}).error);
+ let calls=0;
+ const result=await lookupBahia(original,async url=>{
+  if(++calls===1)return new Response('',{status:302,headers:{location:target}});
+  assert.equal(url,target);
+  return new Response(html,{headers:{'content-type':'text/html'}});
+ },{allowHttp:true});
+ assert.equal(calls,2);assert.equal(result.items.length,1);
+});
+test('redirect rejection does not expose the fiscal payload',async()=>{
+ const original=qr.replace('https:','http:'),payload=new URL(original).searchParams.get('p');
+ const path='/servicos/nfce/unknown.aspx';
+ const checked=resolveReceiptRedirect(original,path+'?p='+payload,payload,{allowHttp:true});
+ assert.match(checked.label,/unknown\.aspx/);assert.ok(!checked.label.includes(key));
+ await assert.rejects(lookupBahia(original,async()=>new Response('',{status:302,headers:{location:path+'?p='+payload}}),{allowHttp:true}),e=>e.status===422&&e.message.includes('unknown.aspx')&&!e.message.includes(key));
+});
