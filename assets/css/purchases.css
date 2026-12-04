@@ -131,3 +131,26 @@ html[data-theme="dark"] .oc-purchases .ocp-remove{color:#fb9b9e}
 .oc-purchases .occ-item-gtin{grid-column:1/-1;min-width:0}.oc-purchases .occ-item-gtin summary{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;color:var(--ocp-muted);padding:2px 0;cursor:pointer;list-style:none}.occ-item-gtin summary svg{width:15px;height:15px}.oc-purchases .occ-item-gtin label{max-width:260px;margin-top:6px!important}
 @media(max-width:800px){.occ-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.occ-category-form{grid-template-columns:1fr 1fr}.occ-category-form label{grid-column:1/-1}}
 @media(max-width:550px){.oc-purchases .occ-panel{padding:15px}.occ-head{flex-wrap:wrap}.occ-filters{grid-template-columns:1fr}.occ-grid{grid-template-columns:1fr}.occ-metrics strong{font-size:18px}.occ-store{font-size:12px}.occ-head button{margin-left:auto}}
+
+
+/* Comparador inteligente de cestas */
+.ocb-panel{display:grid;gap:14px;padding:19px;border:1px solid var(--ocp-border);border-radius:15px;background:var(--ocp-soft);min-width:0}
+.ocb-head{display:flex;align-items:center;gap:12px}.ocb-head>div{flex:1;min-width:0}.ocb-head h4{margin:0 0 5px;font-size:17px}.ocb-head p,.ocb-note,.ocb-caption{margin:0;color:var(--ocp-muted);font-size:12px;line-height:1.55}
+.ocb-controls{display:grid;grid-template-columns:minmax(130px,1fr) minmax(0,1fr) auto;gap:12px;align-items:end}
+.oc-purchases .ocp-lists .ocb-controls .ocb-check{display:flex;flex-direction:row;align-items:center;gap:8px;min-height:42px;cursor:pointer}
+.oc-purchases .ocb-check input[type=checkbox]{appearance:auto;width:19px;height:19px;min-height:19px;min-width:19px;margin:0;accent-color:#14765c;flex:none}
+.ocb-status{margin:0;font-size:13px;color:var(--ocp-muted)}.ocb-status:empty,.ocb-results:empty{display:none}
+.ocb-results{display:grid;gap:13px;min-width:0}.ocb-results h5{margin:8px 0 0;font-size:14px}
+.ocb-winner{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:16px;border:1px solid var(--ocp-accent);border-radius:12px;background:var(--ocp-accent-bg);color:var(--ocp-accent-text)}
+.ocb-winner>div{display:grid;gap:6px;min-width:0}.ocb-winner>div:last-child{text-align:right}.ocb-winner strong{font-size:23px;overflow-wrap:anywhere}.ocb-winner small,.ocb-winner span{font-size:12px;line-height:1.4}
+.ocb-warning{display:grid;gap:8px;border:1px solid var(--ocp-border);background:var(--ocp-surface);border-radius:11px;padding:13px}.ocb-warning p{margin:0;color:var(--ocp-muted);font-size:12px;line-height:1.5}
+.ocb-stores{display:grid;gap:9px}.ocb-store,.ocb-split{border:1px solid var(--ocp-border);border-radius:12px;background:var(--ocp-surface);padding:12px;min-width:0}.ocb-store.is-complete{border-left:3px solid var(--ocp-accent)}
+.ocp-lists .ocb-store summary,.ocp-lists .ocb-split summary{display:flex;gap:12px;align-items:center;justify-content:space-between;cursor:pointer;list-style:none;padding:0}
+.ocb-store summary::-webkit-details-marker,.ocb-split summary::-webkit-details-marker{display:none}
+.ocb-store-title,.ocb-store-price,.ocb-split summary>div{display:grid;gap:5px;min-width:0}.ocb-store-title strong,.ocb-split summary strong{font-size:15px;overflow-wrap:anywhere}.ocb-store-price{text-align:right}.ocb-store-price strong{font-size:19px;color:var(--ocp-accent-text)}
+.ocb-store small,.ocb-split small,.ocb-coverage small,.ocb-item small{color:var(--ocp-muted);font-size:11px;font-weight:400;line-height:1.4}
+.ocb-coverage{display:grid;gap:5px;margin-top:10px}.ocb-coverage progress{width:100%;height:7px;accent-color:#14765c}.ocb-details{display:grid;gap:0;margin-top:10px}
+.ocb-item{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid var(--ocp-border);padding:10px 0;font-size:12px;min-width:0}.ocb-item>div{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}.ocb-item>div:last-child{text-align:right}.ocb-missing{color:var(--ocp-muted)}
+.ocb-split summary>strong{color:var(--ocp-accent-text);font-size:20px}.ocb-split>p{margin-top:12px}
+@media(max-width:850px){.ocb-controls{grid-template-columns:1fr 1fr}.ocb-controls button{grid-column:1/-1}}
+@media(max-width:520px){.ocb-panel{padding:13px}.ocb-controls,.ocb-winner{grid-template-columns:1fr}.ocb-winner>div:last-child{text-align:left}.ocb-winner strong{font-size:20px}.ocb-store-price strong{font-size:16px}.ocb-item{gap:8px}}
