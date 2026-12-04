@@ -1,27 +1,32 @@
 import { validKey, inspectBahiaQr, BA_PORTAL, BA_KEY_PORTAL } from '../assets/js/nfce-qr.js';
+import { parseReceiptHtml } from '../assets/js/receipt-danfe.js';
 export { validKey, BA_PORTAL, BA_KEY_PORTAL };
 export function qrPayload(raw){const result=inspectBahiaQr(raw);return result.url?{key:result.key,url:result.url}:null;}
-function decode(s){return s.replace(/<[^>]*>/g,' ').replace(/&(?:nbsp|amp|lt|gt|quot|#39|#\d+);/g,v=>{const m={'&nbsp;':' ','&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&#39;':"'"};if(m[v])return m[v];const n=Number(v.slice(2,-1));return n>0&&n<=65535?String.fromCharCode(n):'';}).replace(/\s+/g,' ').trim();}
-const num=s=>{const m=decode(s).match(/[\d.,]+/g)?.at(-1);if(!m)return NaN;return Number(m.includes(',')?m.replace(/\./g,'').replace(',','.'):m);};
-function field(html,cls){const re=new RegExp('<([a-z][\\w]*)\\b[^>]*\\bclass\\s*=\\s*["\\x27][^"\\x27]*\\b'+cls+'\\b[^"\\x27]*["\\x27][^>]*>([\\s\\S]*?)</\\1\\s*>','i');return html.match(re)?.[2]||'';}
-export function parsePublicReceipt(html,key){
- // Supported compact DANFE layout. Fail closed on unknown/incomplete pages.
- const rows=[...html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr\s*>/gi)].map(m=>m[1]).filter(r=>field(r,'txtTit'));
- if(!rows.length||rows.length>300)return null;
- const items=rows.map(r=>({name:decode(field(r,'txtTit')),quantity:num(field(r,'Rqtd')),unit:decode(field(r,'RUN')).replace(/^Un(?:idade)?\.?\s*:\s*/i,''),unitPrice:num(field(r,'RvlUnit')),discount:0}));
- if(items.some(i=>!i.name||!i.unit||!Number.isFinite(i.quantity)||i.quantity<=0||!Number.isFinite(i.unitPrice)||i.unitPrice<0))return null;
- // Only return product data. Store, date, and total must be checked against the note.
- return {key,cnpj:key.slice(6,20),items};
-}
+export function parsePublicReceipt(html,key){return parseReceiptHtml(html,key);}
+const failure=(message,status=422)=>Object.assign(new Error(message),{status});
 export async function lookupBahia(raw,fetcher=fetch){
- const qr=inspectBahiaQr(raw);if(!qr.url)throw Object.assign(new Error(qr.error),{status:400});
- let response;
- try{response=await fetcher(qr.url,{redirect:'error',signal:AbortSignal.timeout(8000),headers:{Accept:'text/html,application/xhtml+xml'}});}catch{throw Object.assign(new Error('A SEFAZ não respondeu à consulta segura. Abra o portal ou importe o XML.'),{status:502});}
- if(!response.ok||!response.body||!/text\/html|application\/xhtml\+xml/i.test(response.headers.get('content-type')||''))throw Object.assign(new Error('Consulta indisponível. Utilize o portal ou XML.'),{status:422});
+ const qr=inspectBahiaQr(raw);if(!qr.url)throw failure(qr.error,400);
+ const expected=new URL(qr.url).searchParams.get('p');
+ let url=qr.url,response;
+ const signal=AbortSignal.timeout(15000);
+ for(let hop=0;hop<=2;hop++){
+  try{response=await fetcher(url,{redirect:'manual',signal,headers:{Accept:'text/html,application/xhtml+xml','Accept-Language':'pt-BR,pt;q=0.9'}});}
+  catch{throw failure('Não foi possível conectar à SEFAZ por HTTPS. Abra a nota no portal e use a opção de colar os dados.',502);}
+  if(![301,302,303,307,308].includes(response.status))break;
+  const location=response.headers.get('location');
+  let next;try{next=new URL(location||'',url);}catch{throw failure('Redirecionamento inválido da SEFAZ.');}
+  const checked=inspectBahiaQr(next.href);
+  if(hop===2||!location||next.protocol!=='https:'||!checked.url||new URL(checked.url).searchParams.get('p')!==expected){await response.body?.cancel();throw failure('A SEFAZ redirecionou para uma consulta não suportada. Abra a nota no portal e cole os dados.');}
+  await response.body?.cancel();url=checked.url;
+ }
+ if(!response.ok||!response.body||!/text\/html|application\/xhtml\+xml/i.test(response.headers.get('content-type')||''))throw failure('A SEFAZ não retornou a nota em HTML (HTTP '+response.status+'). Abra o portal e cole os dados.');
  const reader=response.body.getReader();let size=0;const chunks=[];
- try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>1024*1024){await reader.cancel();throw Error('Limite de resposta');}chunks.push(Buffer.from(value));}}catch{throw Object.assign(new Error('Não foi possível ler a resposta da SEFAZ.'),{status:502});}
- const encoding=/iso-8859-1|windows-1252/i.test(response.headers.get('content-type')||'')?'windows-1252':'utf-8';
- const result=parsePublicReceipt(new TextDecoder(encoding).decode(Buffer.concat(chunks)),qr.key);
- if(!result)throw Object.assign(new Error('A página não apresentou produtos em formato reconhecido. Consulte o portal ou importe o XML.'),{status:422});
+ try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>1024*1024){await reader.cancel();throw Error('Limite de resposta');}chunks.push(Buffer.from(value));}}catch{throw failure('Não foi possível ler a resposta da SEFAZ.',502);}
+ const bytes=Buffer.concat(chunks);
+ const header=response.headers.get('content-type')||'';
+ const declared=header+' '+bytes.subarray(0,2048).toString('latin1');
+ const encoding=/iso-8859-1|windows-1252/i.test(declared)?'windows-1252':'utf-8';
+ const result=parsePublicReceipt(new TextDecoder(encoding).decode(bytes),qr.key);
+ if(!result)throw failure('A SEFAZ respondeu, mas os produtos não foram reconhecidos. Abra a nota no portal e cole os dados ou importe o XML.');
  return result;
 }
