@@ -1,3 +1,4 @@
+import { initCatalog, catalogRoute } from './product-catalog.mjs';
 import { initShoppingLists, shoppingListsRoute } from './shopping-lists.mjs';
 import { validKey, lookupBahia } from './nfce-ba.mjs';
 import { randomUUID } from 'node:crypto';
@@ -5,6 +6,7 @@ import { fail, text, date, transaction } from './domain.mjs';
 
 export function initializePurchases(db) {
   initShoppingLists(db);
+  initCatalog(db);
   db.exec(`CREATE TABLE IF NOT EXISTS purchases (
     id TEXT PRIMARY KEY, management_id TEXT NOT NULL REFERENCES managements(id) ON DELETE CASCADE,
     access_key TEXT, data TEXT NOT NULL CHECK(json_valid(data)),
@@ -39,6 +41,7 @@ export function validatePurchase(input) {
 }
 export async function purchasesRoute({store,mid,user,method,parts,req,res,body,json,access}) {
   const db=store.db;
+  if(parts[4]==='products') return catalogRoute({store,mid,user,method,parts,req,res,body,json,access});
   if(parts[4]==='lists') return shoppingListsRoute({store,mid,user,method,parts,req,res,body,json,access});
   if(parts.length===5 && parts[4]==='lookup' && method==='POST') {
     const input=await body(req);
