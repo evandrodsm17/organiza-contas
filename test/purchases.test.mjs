@@ -12,8 +12,8 @@ const digit=11-sum%11,key=base+String(digit>=10?0:digit);
 const qr='https://nfe.sefaz.ba.gov.br/servicos/nfce/qrcode.aspx?p='+key+'|2|1|1|'+'a'.repeat(40);
 const html='<table><tr><td><span class="txtTit">Arroz &amp; feijão</span><span class="Rqtd">Qtd.: 2,000</span><span class="RUN">UN: UN</span><span class="RvlUnit">Vl. Unit.: 5,50</span></td></tr></table>';
 test('accept valid NFC-e key and reject untrusted or test QR',()=>{assert.equal(key.length,44);assert.ok(validKey(key));assert.equal(validatePurchase({...sample(),key}).key,key);assert.ok(qrPayload(qr));assert.equal(qrPayload(qr.replace('nfe.sefaz.ba.gov.br','example.com')),null);assert.equal(qrPayload(qr.replace('|2|1|','|2|2|')),null);assert.equal(validKey(key.slice(0,-1)+((Number(key.at(-1))+1)%10)),false);});
-test('parse compact DANFE and reject unrecognized pages',()=>{const p=parsePublicReceipt(html,key);assert.deepEqual(p.items,[{name:'Arroz & feijão',quantity:2,unit:'UN',unitPrice:5.5,discount:0}]);assert.equal(parsePublicReceipt('<html>captcha</html>',key),null);});
-test('lookup uses fixed HTTPS destination and refuses redirects',async()=>{let calls=0;const result=await lookupBahia(qr,async(url,options)=>{calls++;assert.equal(new URL(url).hostname,'nfe.sefaz.ba.gov.br');assert.equal(options.redirect,'error');return new Response(html,{headers:{'content-type':'text/html'}});});assert.equal(result.items.length,1);await assert.rejects(lookupBahia('https://example.com',async()=>{calls++;}),{status:400});assert.equal(calls,1);});
+test('parse compact DANFE and reject unrecognized pages',()=>{const p=parsePublicReceipt(html,key);assert.deepEqual(p.items,[{name:'Arroz & feijão',code:'',quantity:2,unit:'UN',unitPrice:5.5,discount:0}]);assert.equal(parsePublicReceipt('<html>captcha</html>',key),null);});
+test('lookup uses fixed HTTPS destination and refuses redirects',async()=>{let calls=0;const result=await lookupBahia(qr,async(url,options)=>{calls++;assert.equal(new URL(url).hostname,'nfe.sefaz.ba.gov.br');assert.equal(options.redirect,'manual');return new Response(html,{headers:{'content-type':'text/html'}});});assert.equal(result.items.length,1);await assert.rejects(lookupBahia('https://example.com',async()=>{calls++;}),{status:400});assert.equal(calls,1);});
 
 import { purchasesView, bindPurchases } from '../assets/js/purchases.js';
 test('purchase frontend exports loadable module',()=>{assert.match(purchasesView(),/purchases-module/);assert.equal(typeof bindPurchases,'function');});
@@ -228,4 +228,39 @@ test('purchase scanner reports status through global toast and keeps progress in
  const app=readFileSync(new URL('../assets/js/app.js',import.meta.url),'utf8');
  assert.match(purchases,/onStatus:scanStatus/);assert.match(purchases,/notify\(message,type\)/);
  assert.match(app,/bindPurchases\(state.selected\?\.id, canEdit\(\), state.hideAmounts, toast\)/);
+});
+
+import { parseReceiptText, parseReceiptHtml } from '../assets/js/receipt-danfe.js';
+import { BA_KEY_PORTAL } from '../assets/js/nfce-qr.js';
+test('preserves the scanned Bahia legacy consultation endpoint and validates payload',()=>{
+ const raw='http://nfe.sefaz.ba.gov.br/servicos/nfce/modulos/geral/NFCEC_consulta_chave_acesso.aspx?p='+key+'|2|1|1|'+'A'.repeat(40);
+ const parsed=qrPayload(raw);
+ assert.equal(new URL(parsed.url).pathname,new URL(BA_KEY_PORTAL).pathname);
+ assert.equal(new URL(parsed.url).protocol,'https:');
+ assert.equal(new URL(parsed.url).searchParams.get('p'),new URL(raw).searchParams.get('p'));
+});
+test('parses Bahia portal text with product codes, units and receipt metadata',()=>{
+ const copied=['SUPERMERCADO TESTE LTDA','CNPJ: 12.345.678/0001-99','Endereço de teste','OVOS (Código: A123)','Qtde.:2 UN: BDJ6 Vl. Unit.: 12,9','Vl. Total 25,80','PÃO FRANCÊS (Código: B456)','Qtde.:0,35 UN: KG9 Vl. Unit.: 9,9','Vl. Total 3,46','Qtd. total de itens: 2','Valor a pagar R$: 29,26','Emissão: 04/12/2026'].join('\n');
+ const parsed=parseReceiptText(copied,key);
+ assert.equal(parsed.store,'SUPERMERCADO TESTE LTDA');
+ assert.equal(parsed.total,29.26);assert.equal(parsed.date,'2026-12-04');assert.equal(parsed.items.length,2);
+ assert.deepEqual(parsed.items[0],{name:'OVOS',code:'A123',quantity:2,unit:'BDJ6',unitPrice:12.9,discount:0,reportedTotal:25.8});
+ assert.equal(parsed.items[1].quantity,0.35);
+ assert.equal(parseReceiptText(copied.replace('total de itens: 2','total de itens: 3'),key),null);
+ assert.equal(parseReceiptText(copied.replace('12.345.678/0001-99','99.999.999/0001-99'),key),null);
+ const rendered='<div>SUPERMERCADO TESTE LTDA</div><div>CNPJ: 12.345.678/0001-99</div><table><tr><td><span class="txtTit">OVOS</span> (Código: A123)<br><span class="Rqtd">Qtde.:2</span> <span class="RUN">UN: BDJ6</span> <span class="RvlUnit">Vl. Unit.: 12,9</span></td><td>Vl. Total<br>25,80</td></tr></table><div>Qtd. total de itens: 1</div><div>Valor a pagar R$: 25,80</div>';
+ const fromHtml=parseReceiptHtml(rendered,key);assert.equal(fromHtml.items[0].code,'A123');assert.equal(fromHtml.store,'SUPERMERCADO TESTE LTDA');assert.equal(fromHtml.total,25.8);
+});
+test('lookup follows only allowlisted HTTPS redirects with identical QR payload',async()=>{
+ let calls=0;
+ const payload=new URL(qr).searchParams.get('p');
+ const result=await lookupBahia(qr,async(url)=>{
+  calls++;
+  if(calls===1)return new Response('',{status:302,headers:{location:BA_KEY_PORTAL+'?p='+payload}});
+  assert.equal(new URL(url).pathname,new URL(BA_KEY_PORTAL).pathname);
+  return new Response(html,{headers:{'content-type':'text/html'}});
+ });assert.equal(calls,2);assert.equal(result.items.length,1);
+ for(const location of ['https://example.com/?p='+payload,'http://nfe.sefaz.ba.gov.br/servicos/nfce/qrcode.aspx?p='+payload,BA_KEY_PORTAL+'?p='+key+'|3|1']){
+  let n=0;await assert.rejects(lookupBahia(qr,async()=>{n++;return new Response('',{status:302,headers:{location}});}),{status:422});assert.equal(n,1);
+ }
 });
