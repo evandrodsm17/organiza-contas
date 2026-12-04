@@ -12,21 +12,46 @@ export function connectionReason(error){
  if(['ECONNREFUSED','ECONNRESET','EHOSTUNREACH','ENETUNREACH'].includes(code))return 'conexão indisponível';
  return 'falha de conexão';
 }
+
+// Only follow official consultation paths, keeping the exact validated fiscal payload.
+// HTTP is allowed solely for an explicitly authorized HTTP session; never downgrade HTTPS.
+export function resolveReceiptRedirect(current,location,expected,{allowHttp=false}={}){
+ if(typeof location!=='string'||!location.trim()||location.length>4096)return {error:'destino ausente ou inválido'};
+ let next;try{next=new URL(location,current);}catch{return {error:'destino inválido'};}
+ if(next.hostname!=='nfe.sefaz.ba.gov.br'||next.port||next.username||next.password)return {error:'destino externo ou não autorizado'};
+ const path=next.pathname;
+ const label=(next.protocol==='https:'?'HTTPS':next.protocol==='http:'?'HTTP':'protocolo não suportado')+' '+path.replace(/[^a-zA-Z0-9/._-]/g,'?').slice(0,150);
+ if(next.protocol!=='https:'&&!(allowHttp===true&&new URL(current).protocol==='http:'&&next.protocol==='http:'))return {error:'protocolo não autorizado',label};
+ const checked=inspectBahiaQr(next.href);
+ if(!checked.url)return {error:'rota ou parâmetros não reconhecidos',label};
+ if(next.searchParams.get('p')!==expected)return {error:'parâmetros da nota alterados',label};
+ // ASP.NET may append a cookie support check. Preserve only this known marker.
+ for(const [name,value] of next.searchParams){
+  if(name==='p')continue;
+  if(name==='AspxAutoDetectCookieSupport'&&value==='1'&&next.searchParams.getAll(name).length===1)continue;
+  return {error:'parâmetro adicional não suportado',label};
+ }
+ next.hash='';
+ return {url:next.href,label};
+}
+
 export async function lookupBahia(raw,fetcher=fetch,{allowHttp=false}={}){
  const qr=inspectBahiaQr(raw);if(!qr.url)throw failure(qr.error,400);
  const expected=new URL(qr.url).searchParams.get('p');
  if(allowHttp===true&&!qr.httpUrl)throw failure('A alternativa HTTP só está disponível quando o QR original usa HTTP.',400);
  let url=allowHttp===true?qr.httpUrl:qr.url,response;
- const signal=AbortSignal.timeout(15000);
- for(let hop=0;hop<=2;hop++){
+ const signal=AbortSignal.timeout(20000);
+ const visited=new Set();
+ for(let hop=0;hop<=4;hop++){
+  if(visited.has(url))throw failure('A SEFAZ repetiu um redirecionamento. Abra a nota no portal e copie os dados.');
+  visited.add(url);
   try{response=await fetcher(url,{redirect:'manual',signal,headers:{Accept:'text/html,application/xhtml+xml','Accept-Language':'pt-BR,pt;q=0.9'}});}
   catch(error){const protocol=new URL(url).protocol==='https:'?'HTTPS':'HTTP';throw failure('Não foi possível conectar à SEFAZ por '+protocol+' ('+connectionReason(error)+'). '+(qr.httpUrl&&allowHttp!==true?'Você pode autorizar a consulta HTTP oficial ou colar os dados do portal.':'Abra a nota no portal e cole os dados.'),502);}
   if(![301,302,303,307,308].includes(response.status))break;
-  const location=response.headers.get('location');
-  let next;try{next=new URL(location||'',url);}catch{throw failure('Redirecionamento inválido da SEFAZ.');}
-  const checked=inspectBahiaQr(next.href);
-  if(hop===2||!location||next.protocol!=='https:'||!checked.url||new URL(checked.url).searchParams.get('p')!==expected){await response.body?.cancel();throw failure('A SEFAZ redirecionou para uma consulta não suportada. Abra a nota no portal e cole os dados.');}
-  await response.body?.cancel();url=checked.url;
+  const next=resolveReceiptRedirect(url,response.headers.get('location'),expected,{allowHttp});
+  await response.body?.cancel();
+  if(!next.url||hop===4)throw failure('A SEFAZ redirecionou para uma consulta não suportada ('+(hop===4?'limite de redirecionamentos':next.error)+(next.label?'; '+next.label:'')+'). Abra a nota no portal e copie os dados.');
+  url=next.url;
  }
  if(!response.ok||!response.body||!/text\/html|application\/xhtml\+xml/i.test(response.headers.get('content-type')||''))throw failure('A SEFAZ não retornou a nota em HTML (HTTP '+response.status+'). Abra o portal e cole os dados.');
  const reader=response.body.getReader();let size=0;const chunks=[];
