@@ -17,7 +17,7 @@ const digest = value => createHash('sha256').update(value).digest('hex');
 const sessionAge = 7 * 24 * 3600;
 const cookieValue = (req, name) => (req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith(`${name}=`))?.slice(name.length + 1);
 const publicUser = user => ({ uid: user.id, email: user.email, displayName: user.name, mustChangePassword: user.mustChangePassword === true });
-const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
+const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
 
 function managementAppearance(data) {
   const color = data.color === undefined ? '#3157D5' : data.color;
@@ -488,7 +488,7 @@ export async function createApp({ dataDir = process.env.DATA_DIR || './data', or
       }
       if (!['GET','HEAD'].includes(method)) fail(405, 'Método não permitido.');
       const relative = path === '/' ? 'index.html' : decodeURIComponent(path).slice(1);
-      if (!['index.html','favicon.ico','site.webmanifest','push-sw.js'].includes(relative) && !/^assets\/(css|js|icons)\/[a-z0-9._-]+$/i.test(relative) && !/^assets\/images\/finance\/(wallet|calendar|cards|planning|expenses|budget|spaces|recurrences|goals|comparison|security|checklist)\.png$/.test(relative) && relative !== 'assets/logo.png') fail(404, 'Arquivo não encontrado.');
+      if (!['index.html','favicon.ico','site.webmanifest','push-sw.js'].includes(relative) && !/^assets\/(css|js|icons)\/[a-z0-9._-]+$/i.test(relative) && !/^assets\/images\/finance\/(wallet|calendar|cards|planning|expenses|budget|spaces|recurrences|goals|comparison|security|checklist)\.png$/.test(relative) && !/^assets\/img\/compras\/(importar|listas|produtos|comparador|insights|historico)\.webp$/.test(relative) && relative !== 'assets/logo.png') fail(404, 'Arquivo não encontrado.');
       if (relative.includes('firebase-')) fail(404, 'Arquivo não encontrado.');
       const file = resolve(root, relative);
       if (!file.startsWith(root.endsWith(sep) ? root : root + sep)) fail(404, 'Arquivo não encontrado.');
