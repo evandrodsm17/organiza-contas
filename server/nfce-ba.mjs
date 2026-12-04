@@ -20,7 +20,7 @@ export function resolveReceiptRedirect(current,location,expected,{allowHttp=fals
  let next;try{next=new URL(location,current);}catch{return {error:'destino inválido'};}
  if(next.hostname!=='nfe.sefaz.ba.gov.br'||next.port||next.username||next.password)return {error:'destino externo ou não autorizado'};
  const path=next.pathname;
- const label=(next.protocol==='https:'?'HTTPS':next.protocol==='http:'?'HTTP':'protocolo não suportado')+' '+path.replace(/[^a-zA-Z0-9/._-]/g,'?').slice(0,150);
+ const label=(next.protocol==='https:'?'HTTPS':next.protocol==='http:'?'HTTP':'protocolo não suportado')+' '+path.replace(/[0-9]{6,}|[a-fA-F0-9]{16,}/g,'[omitido]').replace(/[^a-zA-Z0-9/._\[\]-]/g,'?').slice(0,150);
  if(next.protocol!=='https:'&&!(allowHttp===true&&new URL(current).protocol==='http:'&&next.protocol==='http:'))return {error:'protocolo não autorizado',label};
  const checked=inspectBahiaQr(next.href);
  if(!checked.url)return {error:'rota ou parâmetros não reconhecidos',label};
