@@ -8031,3 +8031,21 @@ html[data-theme="dark"] .oc-auth-wordmark b{color:#75d5ff}
 .oc-public-companion small{font-size:12px;color:var(--muted);line-height:1.5}
 .mobile-brand img{display:inline-block;vertical-align:middle;object-fit:contain;margin-right:6px}
 @media(max-width:600px){.oc-auth-mascot{width:65px;height:93px}.oc-auth-wordmark{font-size:21px}.auth-brand.oc-auth-brand{gap:9px}.oc-public-companion{margin-top:14px}.brand{font-size:16px}}
+
+
+/* Shared release and voluntary support footer */
+.oc-app-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:18px 24px;margin:30px auto 0;padding:20px 4px 8px;border-top:1px solid var(--line,#dce3ec);color:var(--muted,#64748b);font-size:12px;text-align:left;min-width:0}
+#app>.oc-app-footer{margin:30px auto 0;width:calc(100% - 48px);max-width:1180px;padding:22px 0 28px}
+.oc-footer-brand,.oc-footer-support{display:flex;align-items:center;gap:10px;min-width:0}
+.oc-footer-brand img{width:30px;height:30px;object-fit:contain;flex:none}
+.oc-footer-brand>div,.oc-footer-support>div,.oc-footer-release{display:flex;flex-direction:column;gap:4px;min-width:0}
+.oc-app-footer strong{font-size:12px;font-weight:650;color:var(--ink,#142238)}
+.oc-app-footer small{font-size:11px;line-height:1.4;color:var(--muted,#64748b)}
+.oc-footer-heart{width:32px;height:32px;display:grid;place-items:center;border:1px solid var(--line,#dce3ec);border-radius:10px;color:#3566ca;flex:none}
+.oc-footer-heart svg{width:18px;height:18px}
+.oc-footer-release{text-align:right;align-items:flex-end}
+.oc-footer-release [data-app-release]{font-size:11px;font-weight:650;letter-spacing:.01em;border:1px solid var(--line,#dce3ec);border-radius:6px;padding:5px 8px;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--ink,#142238)}
+.oc-footer-copy{border:1px solid var(--line,#dce3ec);background:transparent;border-radius:7px;color:inherit;padding:7px 9px;font-size:11px}
+.oc-app-footer [hidden]{display:none!important}
+html[data-theme="dark"] .oc-footer-heart{color:#81caff}
+@media(max-width:700px){.oc-app-footer{gap:15px;margin-top:24px;padding:16px 0 5px}.oc-footer-brand{flex:1 1 45%}.oc-footer-release{order:1;align-items:flex-end}.oc-footer-support{order:2;flex:1 1 100%}.oc-footer-brand small{font-size:10px}#app>.oc-app-footer{width:calc(100% - 32px)}}
