@@ -37,10 +37,8 @@ export function photoRegions(w,h){
  const result=[{x:0,y:0,w,h}],seen=new Set(['0,0,'+w+','+h]);
  for(const fraction of [0.65,0.38]){
   const size=Math.max(1,Math.round(Math.min(w,h)*fraction));
-  const countX=Math.min(4,Math.max(1,Math.ceil((w-size)/(size*.65))+1));
-  const countY=Math.min(8,Math.max(1,Math.ceil((h-size)/(size*.65))+1));
-  // Transpose the limits for landscape photos to cover long receipts in either orientation.
-  const nx=w>h?countY:countX,ny=w>h?countX:countY;
+  const nx=Math.min(w>h?8:4,Math.max(1,Math.ceil((w-size)/(size*.65))+1));
+  const ny=Math.min(w>h?4:8,Math.max(1,Math.ceil((h-size)/(size*.65))+1));
   const xs=Array.from({length:nx},(_,i)=>Math.round(nx===1?(w-size)/2:i*(w-size)/(nx-1)));
   const ys=Array.from({length:ny},(_,i)=>Math.round(ny===1?(h-size)/2:i*(h-size)/(ny-1)));
   for(const y of ys)for(const x of xs){const key=[x,y,size,size].join(',');if(!seen.has(key)){seen.add(key);result.push({x,y,w:size,h:size});}}
