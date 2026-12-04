@@ -101,3 +101,29 @@ test('basket endpoint cannot read another management list or receipts',()=>{
  assert.equal(route('a').receipts,0);assert.equal(route('a').cheapest,null);assert.throws(()=>route('b'),{status:404});
  }finally{db.close();}
 });
+
+import { buildInsights, insightsRoute } from '../server/consumption-insights.mjs';
+import { insightsView, bindInsights } from '../assets/js/consumption-insights.js';
+const insightReceipt=(id,store,date,items,total)=>({id,store,date,total,items:items.map(([name,quantity,unitPrice,discount=0,unit='UN'])=>({name,quantity,unitPrice,discount,unit}))});
+test('insights separate spending changes from matched basket price variation and discounts',()=>{
+ const purchases=[insightReceipt('1','A','2026-11-10',[['Arroz',2,5],['Café',1,20]],30),insightReceipt('2','B','2026-12-02',[['Arroz',3,6,3],['Leite',1,7]],23),insightReceipt('3','A','2026-12-03',[['Arroz',1,9]],9),insightReceipt('4','A','2026-12-31',[['Arroz',1,100]],100)];
+ const r=buildInsights(purchases,{}, {month:'2026-12',asOf:'2026-12-04'});
+ assert.equal(r.total,32);assert.equal(r.previousTotal,30);assert.equal(r.discounts,3);assert.equal(r.itemsTotal,31);assert.equal(r.unallocated,1);
+ assert.equal(r.inflation.matched,1);assert.equal(r.inflation.coverage,33.33);assert.equal(r.inflation.change,20);
+ assert.equal(r.potential.total,4);assert.equal(r.potential.count,1);assert.equal(r.alerts[0].change,80);assert.equal(r.monthly.length,6);assert.equal(r.partial,true);
+});
+test('replenishment requires regular dates and never relies on future purchases',()=>{
+ const receipts=['2026-11-04','2026-11-14','2026-11-24','2026-12-14'].map((d,i)=>insightReceipt(String(i),'A',d,[['Leite',1,5]],5));
+ const r=buildInsights(receipts,{}, {asOf:'2026-12-04'});assert.equal(r.replenishment[0].predicted,'2026-12-04');assert.equal(r.replenishment[0].observations,3);assert.equal(r.total,0);assert.equal(r.inflation.change,null);
+ assert.throws(()=>buildInsights(receipts,{}, {month:'2027-01',asOf:'2026-12-04'}),{status:400});
+ assert.match(insightsView(),/ocp-insights/);assert.equal(typeof bindInsights,'function');
+});
+test('insights query is isolated by management',()=>{
+ const db=new DatabaseSync(':memory:');try{
+ db.exec("PRAGMA foreign_keys=ON; CREATE TABLE managements(id TEXT PRIMARY KEY); INSERT INTO managements VALUES ('a'),('b'); CREATE TABLE purchases(id TEXT,management_id TEXT,data TEXT);");initCatalog(db);
+ const current=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bahia'}).format(new Date());
+ db.prepare('INSERT INTO purchases VALUES (?,?,?)').run('p','b',JSON.stringify(insightReceipt('p','Outro',current,[['Arroz',1,20]],20)));
+ const route=mid=>insightsRoute({store:{db},mid,req:{url:'/insights'},json:(_,v)=>v});
+ assert.equal(route('a').total,0);assert.equal(route('b').total,20);
+ }finally{db.close();}
+});
