@@ -1,6 +1,6 @@
 // Shared QR validation for browser and backend. No invented fiscal parameters.
 export const BA_PORTAL='https://nfe.sefaz.ba.gov.br/servicos/nfce/qrcode.aspx';
-export const BA_KEY_PORTAL='https://nfe.sefaz.ba.gov.br/servicos/nfce/Modulos/Geral/NFCEC_consulta_chave_acesso.aspx';
+export const BA_KEY_PORTAL='https://nfe.sefaz.ba.gov.br/servicos/nfce/modulos/geral/NFCEC_consulta_chave_acesso.aspx';
 const paths=new Set([new URL(BA_PORTAL).pathname.toLowerCase(),new URL(BA_KEY_PORTAL).pathname.toLowerCase()]);
 export function validKey(key){
  if(typeof key!=='string'||!/^\d{20}65\d{22}$/.test(key))return false;
