@@ -1,3 +1,4 @@
+import { initializePurchases, purchasesRoute } from './purchases.mjs';
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
@@ -62,6 +63,7 @@ export async function createApp({ dataDir = process.env.DATA_DIR || './data', or
   const secure = origin.startsWith('https://');
   const cookieName = secure ? '__Host-organiza' : 'organiza';
   const store = openStore(dataDir);
+  initializePurchases(store.db);
   const encryptionKey = attachmentKey(attachmentEncryptionKey);
   const vapidPublicKey = process.env.WEB_PUSH_VAPID_PUBLIC_KEY || '';
   const vapidPrivateKey = process.env.WEB_PUSH_VAPID_PRIVATE_KEY || '';
@@ -344,6 +346,7 @@ export async function createApp({ dataDir = process.env.DATA_DIR || './data', or
             if ('customCategories' in data) next.customCategories = customCategories(data.customCategories);
             store.putManagement(mid, next); return json(res, { ok: true });
           }
+          if (parts[3] === 'purchases') return await purchasesRoute({store,mid,user,method,parts,req,res,body,json,access});
           if (parts[3] === 'goals' && parts.length <= 5) {
             const goals = Array.isArray(current.goals) ? current.goals.slice() : [];
             const goalId = parts[4];
