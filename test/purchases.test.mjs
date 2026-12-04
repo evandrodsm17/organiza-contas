@@ -9,7 +9,7 @@ import { validKey, qrPayload, parsePublicReceipt, lookupBahia } from '../server/
 const base='2926121234567800019965001000000001100000000';
 let sum=0,w=2;for(let i=base.length-1;i>=0;i--){sum+=Number(base[i])*w;w=w===9?2:w+1;}
 const digit=11-sum%11,key=base+String(digit>=10?0:digit);
-const qr='https://nfe.sefaz.ba.gov.br/servicos/nfce/qrcode.aspx?p='+key+'|2|1|1|abcdef';
+const qr='https://nfe.sefaz.ba.gov.br/servicos/nfce/qrcode.aspx?p='+key+'|2|1|1|'+'a'.repeat(40);
 const html='<table><tr><td><span class="txtTit">Arroz &amp; feijão</span><span class="Rqtd">Qtd.: 2,000</span><span class="RUN">UN: UN</span><span class="RvlUnit">Vl. Unit.: 5,50</span></td></tr></table>';
 test('accept valid NFC-e key and reject untrusted or test QR',()=>{assert.equal(key.length,44);assert.ok(validKey(key));assert.equal(validatePurchase({...sample(),key}).key,key);assert.ok(qrPayload(qr));assert.equal(qrPayload(qr.replace('nfe.sefaz.ba.gov.br','example.com')),null);assert.equal(qrPayload(qr.replace('|2|1|','|2|2|')),null);assert.equal(validKey(key.slice(0,-1)+((Number(key.at(-1))+1)%10)),false);});
 test('parse compact DANFE and reject unrecognized pages',()=>{const p=parsePublicReceipt(html,key);assert.deepEqual(p.items,[{name:'Arroz & feijão',quantity:2,unit:'UN',unitPrice:5.5,discount:0}]);assert.equal(parsePublicReceipt('<html>captcha</html>',key),null);});
@@ -145,4 +145,18 @@ test('purchase home exposes each feature and hides write-only shortcuts for view
  assert.ok(!purchaseHome(false).includes('data-oc-go="importar"'));
  assert.ok(!purchaseNavigation(false).includes('data-oc-go="importar"'));
  assert.equal(typeof bindPurchaseNavigation,'function');
+});
+
+import { inspectBahiaQr } from '../assets/js/nfce-qr.js';
+test('incomplete Bahia QR is detected locally and never queried',async()=>{
+ const legacy='http://nfe.sefaz.ba.gov.br/servicos/nfce/modulos/geral/NFCEC_consulta_chave_acesso.aspx?p=';
+ const incomplete=legacy+key+'|2';
+ assert.equal(inspectBahiaQr(incomplete).key,key);
+ assert.match(inspectBahiaQr(incomplete).error,/incompleto/);
+ assert.equal(qrPayload(incomplete),null);
+ assert.equal(qrPayload(legacy+key+'|2|1|1|'+'a'.repeat(40)).key,key);
+ assert.equal(qrPayload(legacy+key+'|3|1').key,key);
+ assert.equal(qrPayload(legacy+key+'|2|1'),null);
+ assert.equal(qrPayload(key),null);
+ await assert.rejects(lookupBahia(incomplete,async()=>{assert.fail('incomplete QR must not trigger fetch');}),{status:400});
 });
