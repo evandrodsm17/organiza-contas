@@ -50,7 +50,7 @@ export async function scanReceiptPhoto(file){
   if(!source){const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Não foi possível ler a imagem.'));reader.readAsDataURL(file);});source=new Image();source.src=dataUrl;await source.decode();}
   const detector=await nativeDetector();
   let observed=null;if(detector){try{observed=decodedReceipt(await detectWithDeadline(detector,source));if(observed?.info.key)return observed;}catch{}}
-  const decoder=await fallbackDecoder(),canvas=document.createElement('canvas'),w=source.width||source.naturalWidth,h=source.height||source.naturalHeight;
+  let decoder;try{decoder=await fallbackDecoder();}catch(e){if(observed)return observed;throw e;}const canvas=document.createElement('canvas'),w=source.width||source.naturalWidth,h=source.height||source.naturalHeight;
   const full=decodedReceipt(canvasCodes(source,w,h,canvas,decoder)),center=full?.info.key?null:decodedReceipt(canvasCodes(source,w,h,canvas,decoder,true));return [full,center,observed].find(x=>x?.info.key)||full||center||observed;
  }finally{bitmap?.close();}
 }
