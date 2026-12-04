@@ -31,17 +31,47 @@ async function detectWithDeadline(detector,source){
 async function nativeDetector(){
  try{const D=globalThis.BarcodeDetector;if(!D)return null;if(D.getSupportedFormats){let timer;try{const formats=await Promise.race([D.getSupportedFormats(),new Promise(resolve=>{timer=setTimeout(()=>resolve([]),1000);})]);if(!formats.includes('qr_code'))return null;}finally{clearTimeout(timer);}}return new D({formats:['qr_code']});}catch{return null;}
 }
+// Scan overlapping sections of the original photograph, not only its center.
+export function photoRegions(w,h){
+ if(!Number.isFinite(w)||!Number.isFinite(h)||w<=0||h<=0)return [];
+ const result=[{x:0,y:0,w,h}],seen=new Set(['0,0,'+w+','+h]);
+ for(const fraction of [0.65,0.38]){
+  const size=Math.max(1,Math.round(Math.min(w,h)*fraction));
+  const countX=Math.min(4,Math.max(1,Math.ceil((w-size)/(size*.65))+1));
+  const countY=Math.min(8,Math.max(1,Math.ceil((h-size)/(size*.65))+1));
+  // Transpose the limits for landscape photos to cover long receipts in either orientation.
+  const nx=w>h?countY:countX,ny=w>h?countX:countY;
+  const xs=Array.from({length:nx},(_,i)=>Math.round(nx===1?(w-size)/2:i*(w-size)/(nx-1)));
+  const ys=Array.from({length:ny},(_,i)=>Math.round(ny===1?(h-size)/2:i*(h-size)/(ny-1)));
+  for(const y of ys)for(const x of xs){const key=[x,y,size,size].join(',');if(!seen.has(key)){seen.add(key);result.push({x,y,w:size,h:size});}}
+ }
+ return result.slice(0,65);
+}
 export function canvasCodes(source,w,h,canvas,decoder,crop=false){
  if(!decoder||!w||!h)return [];
- const size=crop?Math.min(w,h)*0.85:0;
- const sw=crop?Math.round(size):w,sh=crop?Math.round(size):h,sx=crop?Math.round((w-sw)/2):0,sy=crop?Math.round((h-sh)/2):0;
- const ratio=Math.min(1,(crop?1600:1800)/Math.max(sw,sh));canvas.width=Math.max(1,Math.round(sw*ratio));canvas.height=Math.max(1,Math.round(sh*ratio));
+ const size=Math.round(Math.min(w,h)*0.85);
+ const region=typeof crop==='object'?crop:crop?{x:Math.round((w-size)/2),y:Math.round((h-size)/2),w:size,h:size}:{x:0,y:0,w,h};
+ const {x:sx,y:sy,w:sw,h:sh}=region;
+ const ratio=Math.min(1,1800/Math.max(sw,sh));canvas.width=Math.max(1,Math.round(sw*ratio));canvas.height=Math.max(1,Math.round(sh*ratio));
  const ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx)return [];
  ctx.drawImage(source,sx,sy,sw,sh,0,0,canvas.width,canvas.height);
  const data=ctx.getImageData(0,0,canvas.width,canvas.height);const code=decoder(data.data,data.width,data.height,{inversionAttempts:'attemptBoth'});
  return code?[code.data]:[];
 }
-export async function scanReceiptPhoto(file){
+export async function scanPhotoRegions(source,w,h,canvas,decoder,{onProgress=()=>{},isActive=()=>true}={}){
+ let observed=null;const regions=photoRegions(w,h);
+ for(let i=0;i<regions.length;i++){
+  if(!isActive())return null;
+  const found=decodedReceipt(canvasCodes(source,w,h,canvas,decoder,regions[i]));
+  if(found?.info.key)return found;
+  if(found&&!observed)observed=found;
+  onProgress(i+1,regions.length);
+  // Let the browser paint the progress and remain responsive.
+  if(i%2===0)await new Promise(resolve=>setTimeout(resolve,0));
+ }
+ return observed;
+}
+export async function scanReceiptPhoto(file,options={}){
  if(!file||file.size>15*1024*1024)throw Error('Selecione uma imagem de até 15 MB.');
  if(file.type&&!file.type.startsWith('image/'))throw Error('Selecione uma imagem.');
  let bitmap=null,source=null;
@@ -51,7 +81,7 @@ export async function scanReceiptPhoto(file){
   const detector=await nativeDetector();
   let observed=null;if(detector){try{observed=decodedReceipt(await detectWithDeadline(detector,source));if(observed?.info.key)return observed;}catch{}}
   let decoder;try{decoder=await fallbackDecoder();}catch(e){if(observed)return observed;throw e;}const canvas=document.createElement('canvas'),w=source.width||source.naturalWidth,h=source.height||source.naturalHeight;
-  const full=decodedReceipt(canvasCodes(source,w,h,canvas,decoder)),center=full?.info.key?null:decodedReceipt(canvasCodes(source,w,h,canvas,decoder,true));return [full,center,observed].find(x=>x?.info.key)||full||center||observed;
+  const found=await scanPhotoRegions(source,w,h,canvas,decoder,options);return found||observed;
  }finally{bitmap?.close();}
 }
 export function bindReceiptScanner(root,{onResult,onStatus,isActive}){
@@ -70,7 +100,7 @@ export function bindReceiptScanner(root,{onResult,onStatus,isActive}){
  function apply(patch){
   const t=track,session=token;if(!t)return Promise.resolve(false);
   queue=queue.catch(()=>{}).then(async()=>{if(session!==token||t!==track)return false;const next={...settings,...patch};
-   try{await t.applyConstraints({advanced:[next]});if(session!==token)return false;settings=next;return true;}catch{return false;}
+   try{const strict=Object.fromEntries(Object.entries(next).map(([key,value])=>[key,key==='pointsOfInterest'?value:{exact:value}]));await t.applyConstraints(strict);if(session!==token)return false;settings=next;return true;}catch{try{await t.applyConstraints({advanced:[next]});if(session!==token)return false;settings=next;return true;}catch{return false;}}
   });return queue;
  }
  async function start(){
@@ -90,11 +120,32 @@ export function bindReceiptScanner(root,{onResult,onStatus,isActive}){
    try{const devices=await navigator.mediaDevices.enumerateDevices();cameraIds=devices.filter(d=>d.kind==='videoinput'&&d.deviceId).map(d=>d.deviceId);selectedCamera=track.getSettings?.().deviceId||selectedCamera;switchBtn.hidden=cameraIds.length<2;}catch{}if(session!==token)return;
    const opts=cameraOptions(track.getCapabilities?.()||{});torch.hidden=!opts.torch;focus.hidden=!opts.focus;zoomWrap.hidden=!opts.zoom;
    if(opts.zoom){zoom.min=opts.zoom.min;zoom.max=opts.zoom.max;zoom.step=opts.zoom.step;zoom.value=track.getSettings?.().zoom??opts.zoom.min;q('[data-zoom-value]').textContent=Number(zoom.value).toFixed(1)+'×';}
-   if(opts.focus==='continuous')await apply({focusMode:'continuous'});
+   if(opts.focus==='continuous')await apply({focusMode:'continuous'});else if(opts.focus==='single-shot')await apply({focusMode:'single-shot'});
    if(session!==token)return;
-   torch.onclick=async()=>{const enabled=torch.getAttribute('aria-pressed')!=='true';if(await apply({torch:enabled})){const actual=track?.getSettings?.().torch;torch.setAttribute('aria-pressed',String(typeof actual==='boolean'?actual:enabled));hint.textContent=enabled?'Lanterna solicitada. Evite reflexos no papel.':'Centralize o QR Code na moldura.';}else hint.textContent='Não foi possível alterar a lanterna neste aparelho.';};
-   focus.onclick=async()=>{if(opts.focus==='continuous'){if(Array.isArray(track?.getCapabilities?.().focusMode)&&track.getCapabilities().focusMode.includes('single-shot'))await apply({focusMode:'single-shot'});await apply({focusMode:'continuous'});}else await apply({focusMode:'single-shot'});if(session===token)hint.textContent='Aproxime ou afaste um pouco a nota e aguarde o foco.';};
-   zoom.oninput=()=>{q('[data-zoom-value]').textContent=Number(zoom.value).toFixed(1)+'×';};zoom.onchange=async()=>{if(!await apply({zoom:Number(zoom.value)}))hint.textContent='Zoom não disponível nesta câmera.';};
+   torch.onclick=async()=>{const enabled=torch.getAttribute('aria-pressed')!=='true';if(await apply({torch:enabled})){const actual=track?.getSettings?.().torch;torch.setAttribute('aria-pressed',String(typeof actual==='boolean'?actual:enabled));hint.textContent=enabled?'Lanterna solicitada. Evite reflexos no papel.':'Centralize o QR Code na moldura.';}else{hint.textContent='Não foi possível alterar a lanterna neste aparelho.';onStatus(hint.textContent,'warning');}};
+   async function refocus(point){
+    if(session!==token)return;
+    if(!opts.focus){onStatus('Esta câmera não oferece controle de foco ao navegador. Experimente trocar de câmera ou usar a fotografia.','warning');return;}
+    hint.textContent='Solicitando foco à câmera…';
+    const caps=track?.getCapabilities?.()||{};
+    const modes=Array.isArray(caps.focusMode)?caps.focusMode:[];
+    const target=point&&caps.pointsOfInterest?{pointsOfInterest:[point]}:{};
+    let ok=false;
+    if(modes.includes('single-shot')){
+     ok=await apply({...target,focusMode:'single-shot'});
+     // Allow the lens to settle before restoring continuous focus.
+     await new Promise(resolve=>setTimeout(resolve,650));
+     if(session!==token)return;
+     if(modes.includes('continuous'))ok=(await apply({focusMode:'continuous'}))||ok;
+    }else ok=await apply({...target,focusMode:opts.focus});
+    if(session!==token)return;
+    const actual=track?.getSettings?.().focusMode;
+    hint.textContent=ok?'Foco solicitado. Mantenha a nota firme.':'Não foi possível ajustar o foco.';
+    onStatus(ok?(actual?'Modo de foco: '+actual+'. Mantenha a nota firme.':'Foco solicitado; a câmera não informa a confirmação do ajuste.'):'Não foi possível ajustar o foco nesta câmera. Experimente trocar de câmera.',ok?'info':'warning');
+   }
+   focus.hidden=false;focus.onclick=()=>refocus();
+   video.onclick=e=>{const rect=video.getBoundingClientRect();refocus({x:Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width)),y:Math.max(0,Math.min(1,(e.clientY-rect.top)/rect.height))});};
+   zoom.oninput=()=>{q('[data-zoom-value]').textContent=Number(zoom.value).toFixed(1)+'×';};zoom.onchange=async()=>{if(!await apply({zoom:Number(zoom.value)})){hint.textContent='Zoom não disponível nesta câmera.';onStatus(hint.textContent,'warning');}};
    note.textContent=opts.torch||opts.focus||opts.zoom?'Controles disponíveis conforme a câmera.':'A câmera não disponibilizou controles de lanterna, foco ou zoom.';
    starting=false;hint.textContent='Centralize o QR Code. Mantenha a nota firme e evite reflexos.';
    await Promise.all([native,decoding]);if(session!==token)return;capture.disabled=false;
@@ -116,9 +167,9 @@ export function bindReceiptScanner(root,{onResult,onStatus,isActive}){
      attempts++;
      diagnostics.textContent=video.videoWidth+' × '+video.videoHeight+' · '+[detector?'Nativo':'',decoder?'jsQR':''].filter(Boolean).join(' + ')+' · '+attempts+' leituras';
      if(found?.info.key){stop();onResult(found);return true;}
-     if(found){lastRead=found;hint.textContent='QR identificado, mas não reconhecido como NFC-e da Bahia. Posicione o código da nota ou toque em Ler quadro atual.';if(manual){stop();onResult(found);return true;}}
+     if(found){const fresh=lastRead?.raw!==found.raw;lastRead=found;if(fresh&&!manual)onStatus('QR identificado, mas não reconhecido como NFC-e da Bahia.','warning');hint.textContent='QR identificado, mas não reconhecido como NFC-e da Bahia. Posicione o código da nota ou toque em Ler quadro atual.';if(manual){stop();onResult(found);return true;}}
      else if(manual&&lastRead){const previous=lastRead;stop();onResult(previous);return true;}
-     else if(manual||attempts%20===0)hint.textContent='Nenhum código lido. Ajuste a distância, a luz ou troque de câmera.';
+     else if(manual||attempts%20===0){hint.textContent='Nenhum código lido. Ajuste a distância, a luz ou troque de câmera.';if(manual||attempts===20)onStatus(hint.textContent,'warning');}
      return false;
     }finally{if(session===token)reading=false;}
    }
@@ -132,6 +183,6 @@ export function bindReceiptScanner(root,{onResult,onStatus,isActive}){
    tick();
   }catch(e){if(session!==token)return;stop();onStatus(e.name==='NotAllowedError'?'Permissão de câmera negada. Autorize nas configurações do navegador.':e.name==='NotReadableError'?'A câmera está em uso ou indisponível. Feche outros aplicativos.':'Não foi possível abrir a câmera. Tente a foto do QR Code.');}
  }
- startBtn.onclick=start;q('[data-stop]').onclick=stop;video.onclick=()=>{if(!focus.hidden)focus.click();};
+ startBtn.onclick=start;q('[data-stop]').onclick=stop;
  return {stop};
 }
