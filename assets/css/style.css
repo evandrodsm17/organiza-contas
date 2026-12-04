@@ -8049,3 +8049,6 @@ html[data-theme="dark"] .oc-auth-wordmark b{color:#75d5ff}
 .oc-app-footer [hidden]{display:none!important}
 html[data-theme="dark"] .oc-footer-heart{color:#81caff}
 @media(max-width:700px){.oc-app-footer{gap:15px;margin-top:24px;padding:16px 0 5px}.oc-footer-brand{flex:1 1 45%}.oc-footer-release{order:1;align-items:flex-end}.oc-footer-support{order:2;flex:1 1 100%}.oc-footer-brand small{font-size:10px}#app>.oc-app-footer{width:calc(100% - 32px)}}
+
+/* Persistent, readable scanner feedback, including PWA safe areas. */
+.toast-area{max-width:min(440px,calc(100vw - 24px));pointer-events:none;overflow-wrap:anywhere;z-index:10001}.toast.warning{background:#845112;color:#fff}.toast.info{background:#2459ad;color:#fff}.toast{line-height:1.45}.toast-area:empty{display:none}@media(max-width:760px){.toast-area{left:12px;right:12px;max-width:none;top:calc(12px + env(safe-area-inset-top,0px));bottom:auto}.toast{font-size:13px;padding:12px 15px}}
