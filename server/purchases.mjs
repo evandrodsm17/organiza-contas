@@ -1,3 +1,4 @@
+import { validKey, lookupBahia } from './nfce-ba.mjs';
 import { randomUUID } from 'node:crypto';
 import { fail, text, date, transaction } from './domain.mjs';
 
@@ -16,7 +17,7 @@ function decimal(value, min, max) {
 }
 export function validatePurchase(input) {
   const key=text(input.key || '',44,false);
-  if (key && !/^\d{22}65\d{20}$/.test(key)) fail(400,'Informe uma chave NFC-e de 44 dígitos (modelo 65).');
+  if (key && !validKey(key)) fail(400,'Informe uma chave NFC-e de 44 dígitos (modelo 65).');
   const cnpj=text(input.cnpj || '',14,false);
   if(cnpj && !/^\d{14}$/.test(cnpj)) fail(400,'CNPJ inválido.');
   if(key && cnpj && key.slice(6,20)!==cnpj) fail(400,'CNPJ não corresponde à chave.');
@@ -32,10 +33,15 @@ export function validatePurchase(input) {
   });
   const total=Math.round(decimal(input.total,0.01,100000000)*100)/100;
   const itemsTotal=items.reduce((s,i)=>s+Math.round(i.total*100),0)/100;
-  return {key,cnpj,store:text(input.store,160),date:date(input.date,true),total,itemsTotal,items,source:input.source==='xml'?'xml':'manual'};
+  return {key,cnpj,store:text(input.store,160),date:date(input.date,true),total,itemsTotal,items,source:['xml','qr'].includes(input.source)?input.source:'manual'};
 }
 export async function purchasesRoute({store,mid,user,method,parts,req,res,body,json,access}) {
   const db=store.db;
+  if(parts.length===5 && parts[4]==='lookup' && method==='POST') {
+    const input=await body(req);
+    access(mid,user,'editor');
+    return json(res,await lookupBahia(input.qr));
+  }
   if(parts.length===4 && method==='GET') {
     return json(res,db.prepare('SELECT id,data FROM purchases WHERE management_id=? ORDER BY json_extract(data,\'$.date\') DESC, id DESC LIMIT 500').all(mid).map(r=>({...JSON.parse(r.data),id:r.id})));
   }
