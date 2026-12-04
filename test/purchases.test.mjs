@@ -17,3 +17,29 @@ test('lookup uses fixed HTTPS destination and refuses redirects',async()=>{let c
 
 import { purchasesView, bindPurchases } from '../assets/js/purchases.js';
 test('purchase frontend exports loadable module',()=>{assert.match(purchasesView(),/purchases-module/);assert.equal(typeof bindPurchases,'function');});
+
+import { DatabaseSync } from 'node:sqlite';
+import { initShoppingLists, validateListItem, suggestionsFrom, shoppingListsRoute } from '../server/shopping-lists.mjs';
+import { listEstimate } from '../assets/js/shopping-lists.js';
+test('shopping suggestions use most recent price and count distinct purchases',()=>{
+ const data=[{date:'2026-10-01',store:'A',items:[{name:'Arroz',unit:'UN',unitPrice:5},{name:'Arroz',unit:'UN',unitPrice:5}]},{date:'2026-12-01',store:'B',items:[{name:'Arroz',unit:'UN',unitPrice:6}]}];
+ assert.deepEqual(suggestionsFrom(data),[{name:'Arroz',unit:'UN',price:6,date:'2026-12-01',store:'B',count:2}]);
+ assert.equal(validateListItem({name:'Arroz',quantity:2,price:''}).price_cents,null);
+ assert.throws(()=>validateListItem({name:'Arroz',quantity:0,price:3}));
+ assert.deepEqual(listEstimate([{quantity:2,price:3,checked:true},{quantity:1,price:null,checked:false}]),{total:6,checkedTotal:6,missing:1,checked:1});
+});
+test('shared shopping lists persist item-level updates and isolate managements',async()=>{
+ const db=new DatabaseSync(':memory:');try{
+ db.exec("PRAGMA foreign_keys=ON; CREATE TABLE managements(id TEXT PRIMARY KEY); INSERT INTO managements VALUES ('a'),('b'); CREATE TABLE purchases(management_id TEXT,data TEXT);");
+ initShoppingLists(db);
+ const route=(mid,method,tail=[],data={})=>shoppingListsRoute({store:{db},mid,user:{id:'u'},method,parts:['api','managements',mid,'purchases','lists',...tail],body:async()=>data,json:(_,v)=>v,access:()=>{}});
+ const {id}=await route('a','POST',[],{name:'Semana',budget:80});
+ const {id:item}=await route('a','POST',[id,'items'],{name:'Feijão',quantity:2,price:7.5});
+ await route('a','PATCH',[id,'items',item],{checked:true});
+ const result=await route('a','GET');
+ assert.equal(result.lists[0].budget,80);assert.equal(result.lists[0].items[0].checked,true);assert.equal(result.lists[0].items[0].price,7.5);
+ assert.equal((await route('b','GET')).lists.length,0);
+ await assert.rejects(route('b','PATCH',[id,'items',item],{checked:false}),{status:404});
+ await route('a','DELETE',[id]);assert.equal(db.prepare('SELECT count(*) AS n FROM shopping_list_items').get().n,0);
+ }finally{db.close();}
+});
