@@ -43,3 +43,30 @@ test('shared shopping lists persist item-level updates and isolate managements',
  await route('a','DELETE',[id]);assert.equal(db.prepare('SELECT count(*) AS n FROM shopping_list_items').get().n,0);
  }finally{db.close();}
 });
+
+import { normalizeGtin, guessCategory, initCatalog, buildCatalog, catalogRoute } from '../server/product-catalog.mjs';
+import { catalogView, bindCatalog } from '../assets/js/product-catalog.js';
+test('catalog uses valid GTIN and unit, computes net prices and keeps unverified names separate',()=>{
+ const gtin='7891234567895';
+ assert.equal(normalizeGtin(gtin),'07891234567895');assert.equal(normalizeGtin('SEM GTIN'),'');assert.equal(normalizeGtin('7891234567890'),'');
+ assert.equal(guessCategory('Sabão em pó'),'Limpeza');assert.equal(guessCategory('Arroz 1 kg'),'Alimentos');
+ const receipts=[{id:'p1',store:'A',cnpj:'11111111111111',date:'2026-11-01',items:[{name:'Arroz 1kg',gtin,unit:'UN',quantity:2,unitPrice:6,discount:2}]},{id:'p2',store:'B',cnpj:'22222222222222',date:'2026-12-01',items:[{name:'ARROZ T1 1 KG',gtin,unit:'UN',quantity:1,unitPrice:7,discount:0},{name:'Arroz 1kg',unit:'UN',quantity:1,unitPrice:8},{name:'Arroz 1kg',gtin,unit:'KG',quantity:1,unitPrice:9}]}];
+ const catalog=buildCatalog(receipts);assert.equal(catalog.length,3);
+ const p=catalog.find(p=>p.gtin&&p.unit==='UN');assert.equal(p.count,2);assert.equal(p.lowest,5);assert.equal(p.latest,7);assert.equal(p.average,17/3);assert.equal(p.stores.length,2);assert.equal(p.months.length,2);
+ assert.equal(buildCatalog(receipts,{[p.id]:'Outros'}).find(x=>x.id===p.id).category,'Outros');
+ assert.match(catalogView(),/ocp-catalog/);assert.equal(typeof bindCatalog,'function');
+});
+test('catalog category customization is scoped and searchable',async()=>{
+ const db=new DatabaseSync(':memory:');try{
+ db.exec("PRAGMA foreign_keys=ON; CREATE TABLE managements(id TEXT PRIMARY KEY); INSERT INTO managements VALUES ('a'),('b'); CREATE TABLE purchases(id TEXT,management_id TEXT,data TEXT);");
+ initCatalog(db);
+ const p={store:'Mercado',date:'2026-12-01',items:[{name:'Café 500g',unit:'UN',quantity:1,unitPrice:15}]};
+ db.prepare('INSERT INTO purchases VALUES (?,?,?)').run('p1','a',JSON.stringify(p));
+ db.prepare('INSERT INTO purchases VALUES (?,?,?)').run('p2','b',JSON.stringify(p));
+ const route=(mid,method,tail=[],data={},query='')=>catalogRoute({store:{db},mid,user:{id:'u'},method,parts:['api','managements',mid,'purchases','products',...tail],req:{url:'/api/products'+query},body:async()=>data,json:(_,v)=>v,access:()=>{}});
+ const first=await route('a','GET',[],{},'?q=cafe');assert.equal(first.total,1);const id=first.products[0].id;
+ await route('a','PATCH',[id],{category:'Outros'});assert.equal((await route('a','GET',[id])).category,'Outros');assert.equal((await route('b','GET',[id])).category,'Alimentos');
+ await route('a','PATCH',[id],{category:null});assert.equal((await route('a','GET',[id])).category,'Alimentos');
+ await assert.rejects(route('a','PATCH',[id],{category:'inventada'}),{status:400});
+ }finally{db.close();}
+});
