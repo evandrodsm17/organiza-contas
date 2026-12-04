@@ -76,10 +76,10 @@ import { basketView, bindBasket } from '../assets/js/basket-comparison.js';
 const basketItems=[{id:'a',name:'Arroz 1kg',unit:'UN',quantity:2},{id:'b',name:'Feijão 1kg',unit:'UN',quantity:1,checked:true}];
 const basketReceipt=(id,store,date,items,cnpj='')=>({id,store,date,cnpj,items:items.map(([name,unitPrice,discount=0,unit='UN',gtin=''])=>({name,unitPrice,quantity:1,discount,unit,gtin}))});
 test('basket comparison never ranks incomplete baskets as cheaper',()=>{
- const receipts=[basketReceipt('p1','A','2026-12-01',[['Arroz 1kg',5],['Feijão 1kg',9]]),basketReceipt('p2','B','2026-12-01',[['Arroz 1kg',6],['Feijão 1kg',7]]),basketReceipt('p3','C','2026-12-01',[['Arroz 1kg',2]]),basketReceipt('p4','D','2026-09-01',[['Arroz 1kg',1],['Feijão 1kg',1]])];
+ const receipts=[basketReceipt('p1','A','2026-12-01',[['Arroz 1kg',5],['Feijão 1kg',10]]),basketReceipt('p2','B','2026-12-01',[['Arroz 1kg',6],['Feijão 1kg',7]]),basketReceipt('p3','C','2026-12-01',[['Arroz 1kg',2]]),basketReceipt('p4','D','2026-09-01',[['Arroz 1kg',1],['Feijão 1kg',1]])];
  const r=compareBasket(basketItems,receipts,{asOf:'2026-12-04',days:60});
  assert.equal(r.completeCount,2);assert.deepEqual(r.cheapest,{key:'name:b',store:'B',total:19});
- assert.equal(r.savings,0);assert.equal(r.stores.find(x=>x.store==='C').total,4);assert.equal(r.stores.find(x=>x.store==='C').complete,false);
+ assert.equal(r.savings,1);assert.equal(r.stores.find(x=>x.store==='C').total,4);assert.equal(r.stores.find(x=>x.store==='C').complete,false);
  assert.equal(r.stores.find(x=>x.store==='D').stale,2);assert.equal(r.split.total,11);
  const pending=compareBasket(basketItems,receipts,{asOf:'2026-12-04',days:60,remaining:true});assert.equal(pending.totalItems,1);assert.equal(pending.cheapest.store,'C');
  assert.match(basketView(),/data-basket/);assert.equal(typeof bindBasket,'function');
