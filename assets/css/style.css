@@ -8011,3 +8011,23 @@ html[data-theme="dark"] .cash-adaptive-comparison .is-optimized {
   margin: 0;
   align-self: center;
 }
+
+
+/* Identidade Organiza Contas */
+.brand{font-weight:750;letter-spacing:-.045em;white-space:nowrap}
+.brand .oc-word-accent{color:#185cda}
+.brand-light .oc-word-accent,html[data-theme="dark"] .brand .oc-word-accent{color:#75d5ff}
+.brand .brand-logo{filter:none;object-fit:contain}
+.auth-brand.oc-auth-brand{display:flex;align-items:center;justify-content:center;gap:14px;margin:0 0 18px;min-width:0}
+.oc-auth-mascot{display:block;width:82px;height:117px;object-fit:contain;flex:none}
+.oc-auth-wordmark{display:block;font-family:"Plus Jakarta Sans",sans-serif;font-size:25px;line-height:1.08;font-weight:750;letter-spacing:-.06em;color:var(--ink)}
+.oc-auth-wordmark b{color:#185cda;font-weight:750}
+html[data-theme="dark"] .oc-auth-wordmark b{color:#75d5ff}
+.oc-auth-wordmark small{display:block;margin-top:8px;color:var(--muted);font-size:11px!important;font-weight:500;line-height:1.4;letter-spacing:0}
+.oc-public-companion{display:flex;align-items:center;gap:12px;margin:18px 0 10px;max-width:420px;padding:8px 14px;border:1px solid var(--line);border-radius:16px}
+.oc-public-companion img{width:52px;height:74px;object-fit:contain;flex:none}
+.oc-public-companion>div{display:grid;gap:5px;min-width:0}
+.oc-public-companion strong{font-size:14px;line-height:1.4}
+.oc-public-companion small{font-size:12px;color:var(--muted);line-height:1.5}
+.mobile-brand img{display:inline-block;vertical-align:middle;object-fit:contain;margin-right:6px}
+@media(max-width:600px){.oc-auth-mascot{width:65px;height:93px}.oc-auth-wordmark{font-size:21px}.auth-brand.oc-auth-brand{gap:9px}.oc-public-companion{margin-top:14px}.brand{font-size:16px}}
