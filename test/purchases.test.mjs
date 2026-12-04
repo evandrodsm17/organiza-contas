@@ -127,3 +127,22 @@ test('insights query is isolated by management',()=>{
  assert.equal(route('a').total,0);assert.equal(route('b').total,20);
  }finally{db.close();}
 });
+
+import { readFileSync } from 'node:fs';
+import { purchaseHome, purchaseNavigation, purchaseSections, bindPurchaseNavigation } from '../assets/js/purchase-navigation.js';
+test('purchase home exposes each feature and hides write-only shortcuts for viewers',()=>{
+ const home=purchaseHome(true),nav=purchaseNavigation(true);
+ assert.equal(purchaseSections(true).length,7);
+ assert.equal(purchaseSections(false).length,6);
+ for(const name of ['importar','listas','produtos','comparador','insights','historico']){
+  assert.ok(home.includes('/assets/img/compras/'+name+'.webp'));
+  assert.ok(nav.includes('data-oc-go="'+name+'"'));
+  const image=readFileSync(new URL('../assets/img/compras/'+name+'.webp',import.meta.url));
+  assert.equal(image.subarray(0,4).toString(),'RIFF');
+  assert.equal(image.subarray(8,12).toString(),'WEBP');
+  assert.ok(image.length<10000);
+ }
+ assert.ok(!purchaseHome(false).includes('data-oc-go="importar"'));
+ assert.ok(!purchaseNavigation(false).includes('data-oc-go="importar"'));
+ assert.equal(typeof bindPurchaseNavigation,'function');
+});
