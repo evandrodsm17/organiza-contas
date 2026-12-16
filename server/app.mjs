@@ -1,3 +1,4 @@
+import { initializeAgenda, agendaRoute, sendAgendaReminders, removeAgendaDevice } from './agenda.mjs';
 import appPackage from '../package.json' with { type: 'json' };
 import { initializePurchases, purchasesRoute } from './purchases.mjs';
 import { createServer } from 'node:http';
@@ -65,6 +66,7 @@ export async function createApp({ dataDir = process.env.DATA_DIR || './data', or
   const cookieName = secure ? '__Host-organiza' : 'organiza';
   const store = openStore(dataDir);
   initializePurchases(store.db);
+  initializeAgenda(store.db);
   const encryptionKey = attachmentKey(attachmentEncryptionKey);
   const vapidPublicKey = process.env.WEB_PUSH_VAPID_PUBLIC_KEY || '';
   const vapidPrivateKey = process.env.WEB_PUSH_VAPID_PRIVATE_KEY || '';
@@ -173,7 +175,12 @@ export async function createApp({ dataDir = process.env.DATA_DIR || './data', or
       }
       if (path === '/api/auth/logout' && method === 'POST') {
         const token = cookieValue(req, cookieName);
-        if (token) store.db.prepare('DELETE FROM sessions WHERE token=?').run(digest(token));
+        if (token) {
+          const sessionRow = store.db.prepare('SELECT user_id FROM sessions WHERE token=?').get(digest(token));
+          const deviceId = req.headers['x-organiza-agenda-device'];
+          removeAgendaDevice(store.db,sessionRow?.user_id,deviceId);
+          store.db.prepare('DELETE FROM sessions WHERE token=?').run(digest(token));
+        }
         res.setHeader('Set-Cookie', cookie(cookieName, '', 0)); return json(res, { ok: true });
       }
       if (path === '/api/auth/google/start' && method === 'GET') {
@@ -232,6 +239,7 @@ export async function createApp({ dataDir = process.env.DATA_DIR || './data', or
         }
         if (user.mustChangePassword && path !== '/api/profile') fail(403, 'Altere sua senha temporária antes de continuar.');
         if (path === '/api/profile' && method === 'GET') return json(res, user);
+        if (parts[1] === 'agenda') return await agendaRoute({store,user,parts,method,req,res,body,json,pushReady});
         if (path === '/api/admin/backup' && method === 'POST') {
           master(user);
           rateLimit(req);
@@ -489,7 +497,7 @@ export async function createApp({ dataDir = process.env.DATA_DIR || './data', or
       }
       if (!['GET','HEAD'].includes(method)) fail(405, 'Método não permitido.');
       const relative = path === '/' ? 'index.html' : decodeURIComponent(path).slice(1);
-      if (!['index.html','favicon.ico','site.webmanifest','push-sw.js'].includes(relative) && !/^assets\/(css|js|icons)\/[a-z0-9._-]+$/i.test(relative) && !/^assets\/images\/finance\/(wallet|calendar|cards|planning|expenses|budget|spaces|recurrences|goals|comparison|security|checklist)\.png$/.test(relative) && !/^assets\/img\/compras\/(importar|listas|produtos|comparador|insights|historico)\.webp$/.test(relative) && relative !== 'assets/js/vendor/jsQR.js' && relative !== 'assets/logo.png') fail(404, 'Arquivo não encontrado.');
+      if (!['index.html','favicon.ico','site.webmanifest','push-sw.js'].includes(relative) && !/^assets\/(css|js|icons)\/[a-z0-9._-]+$/i.test(relative) && !/^assets\/images\/finance\/(wallet|calendar|cards|planning|expenses|budget|spaces|recurrences|goals|comparison|security|checklist)\.png$/.test(relative) && !/^assets\/img\/compras\/(importar|listas|produtos|comparador|insights|historico)\.webp$/.test(relative) && relative !== 'assets/img/agenda/calendar.webp' && relative !== 'assets/js/vendor/jsQR.js' && relative !== 'assets/logo.png') fail(404, 'Arquivo não encontrado.');
       if (relative.includes('firebase-')) fail(404, 'Arquivo não encontrado.');
       const file = resolve(root, relative);
       if (!file.startsWith(root.endsWith(sep) ? root : root + sep)) fail(404, 'Arquivo não encontrado.');
@@ -505,7 +513,16 @@ export async function createApp({ dataDir = process.env.DATA_DIR || './data', or
   });
   server.requestTimeout = 30000;
   server.headersTimeout = 15000;
-  const pushTimer = setInterval(() => runPushReminders().catch(error => console.error('Falha na rotina de push:', error.message)), 15 * 60 * 1000);
-  pushTimer.unref(); runPushReminders().catch(error => console.error('Falha na rotina de push:', error.message));
-  return { server, store, close: () => new Promise((resolveClose, reject) => { clearInterval(pushTimer); server.close(error => { store.db.close(); error ? reject(error) : resolveClose(); }); server.closeIdleConnections(); }) };
+  let pushTask, agendaTask;
+  const tickPush = () => {
+    if (!pushTask) pushTask = runPushReminders().catch(error => console.error('Falha na rotina de push:', error.message)).finally(()=>{pushTask=null;});
+  };
+  const tickAgenda = () => {
+    if (pushReady && !agendaTask) agendaTask = sendAgendaReminders(store.db,webpush.sendNotification.bind(webpush),new Date()).catch(error=>console.error('Falha na rotina de agenda:',error.message)).finally(()=>{agendaTask=null;});
+  };
+  const pushTimer = setInterval(tickPush, 15 * 60 * 1000);
+  const agendaTimer = setInterval(tickAgenda, 60 * 1000);
+  pushTimer.unref(); agendaTimer.unref(); tickPush(); tickAgenda();
+  return { server, store, close: () => new Promise((resolveClose, reject) => { clearInterval(pushTimer); clearInterval(agendaTimer); server.close(async error => { await Promise.allSettled([pushTask,agendaTask]); store.db.close(); error ? reject(error) : resolveClose(); }); server.closeIdleConnections(); }) };
 }
+

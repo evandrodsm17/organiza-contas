@@ -1,3 +1,4 @@
+import { agendaView, bindAgenda, agendaShortcut, resetAgendaSession, verifyAgendaPush } from "./agenda.js";
 import { footerView, bindFooter } from "./app-footer.js";
 import { purchasesView, bindPurchases } from "./purchases.js";
 import { ApiService } from "./api-service.js";
@@ -509,8 +510,8 @@ function observeManagements() {
       state.selected =
         items.find((item) => item.id === selectedId) || items[0] || null;
       if (state.selected?.id !== selectedId) observeSelectedManagement();
-      renderApp();
-      onboarding.start(true);
+      if (state.view !== "agenda" || !document.querySelector("#agendaModule")) renderApp();
+      if (state.view !== "agenda") onboarding.start(true);
     },
     serviceError,
   );
@@ -523,7 +524,7 @@ function observeTransactions() {
     state.selected.id,
     (items) => {
       state.transactions = items;
-      renderApp();
+      if (state.view !== "agenda") renderApp();
     },
     serviceError,
   );
@@ -539,7 +540,7 @@ function observeCards() {
       state.cards = items;
       const recordForm = document.querySelector("#recordForm");
       if (recordForm) refreshRecordCardField(recordForm);
-      else renderApp();
+      else if (state.view !== "agenda") renderApp();
     },
     serviceError,
   );
@@ -558,12 +559,14 @@ function renderApp() {
     year: "numeric",
     timeZone: "UTC",
   }).format(new Date(`${state.month}-01T12:00:00Z`));
-  app.innerHTML = `<div class="app-shell"><aside><a class="brand brand-light" href="#"><img class="brand-logo" src="/assets/icons/oc-mark.webp" alt="" width="48" height="48"><span>Organiza<span class="oc-word-accent"> Contas</span></span></a><div class="profile"><span>${initials(state.profile.name)}</span><div><b>${esc(state.profile.name)}</b><small>${state.profile.role === "master" ? "Administrador master" : state.profile.canManageUsers ? "Gestor de contas" : "Usuário"}</small></div><button class="profile-logout" id="desktopLogout" type="button" aria-label="Sair da conta" title="Sair da conta">${icon("logout")}</button></div><nav>${nav("dashboard", "home", "Visão geral")}${nav("planning", "chart", "Planejamento", "planning-nav-item")}${nav("calendar", "calendar", "Agenda")}${nav("cards", "credit-card", "Cartões", "finance-cards-nav")}${nav("recurrences", "rotate-ccw", "Recorrências", "finance-cards-nav")}<button class="mobile-new-record" id="mobileNewRecord" aria-label="Criar novo lançamento" title="Novo lançamento" ${!canEdit() ? "disabled" : ""}>${icon("plus")}</button>${nav("purchases", "wallet", "Compras")}${nav("settings", "settings", "Configurações")}<button class="nav-item mobile-nav-logout mobile-nav-voice" id="mobileNavVoice" type="button" aria-label="Executar comando de voz" title="Comando de voz">${icon("mic")}<small>Voz</small></button></nav><button class="logout voice-sidebar-command" id="desktopVoiceCommand" type="button">${icon("mic")} Comando de voz</button></aside>
-  <main class="workspace"><header class="workspace-head"><div class="workspace-title"><span class="mobile-brand"><img src="/assets/icons/oc-mark.webp" width="26" height="26" alt="">Organiza Contas</span><h1>${viewTitle()}</h1><p>${state.selected ? esc(state.selected.name) : "Crie seu primeiro gerenciamento"}</p></div><div class="head-actions"><button type="button" class="finance-privacy-btn" id="financePrivacy" aria-pressed="${state.hideAmounts}" aria-label="${state.hideAmounts ? "Mostrar valores" : "Ocultar valores"}" title="${state.hideAmounts ? "Mostrar valores" : "Ocultar valores"}">${icon(state.hideAmounts ? "eye-off" : "eye")}<span>${state.hideAmounts ? "Mostrar" : "Ocultar"}</span></button>${managementSelect()}<button class="btn btn-primary" id="newRecord" ${!canEdit() ? "disabled" : ""}>${icon("plus")}<span>Novo lançamento</span></button></div></header>
-  ${state.view === "dashboard" ? onboarding.card() : ""}${state.view === "purchases" ? purchasesView() : state.view === "users" ? renderUsers() : state.view === "settings" ? renderSettings(monthName) : state.view === "planning" ? renderCashPlanning() : state.view === "calendar" ? renderCalendar(monthName) : state.view === "cards" ? renderCardsCenter(monthName) : state.view === "spaces" ? renderManagementCenter() : state.view === "recurrences" ? renderRecurrenceCenter() : state.view === "goals" ? renderGoalsCenter() : state.view === "comparison" ? renderMonthlyComparison() : renderDashboard(monthName)}${footerView()}</main></div><div id="modalRoot"></div>`;
+  app.innerHTML = `<div class="app-shell ${state.view === "agenda" ? "agenda-shell" : ""}"><aside><a class="brand brand-light" href="#"><img class="brand-logo" src="/assets/icons/oc-mark.webp" alt="" width="48" height="48"><span>Organiza<span class="oc-word-accent"> Contas</span></span></a><div class="profile"><span>${initials(state.profile.name)}</span><div><b>${esc(state.profile.name)}</b><small>${state.profile.role === "master" ? "Administrador master" : state.profile.canManageUsers ? "Gestor de contas" : "Usuário"}</small></div><button class="profile-logout" id="desktopLogout" type="button" aria-label="Sair da conta" title="Sair da conta">${icon("logout")}</button></div><nav>${nav("dashboard", "home", "Visão geral")}${nav("planning", "chart", "Planejamento", "planning-nav-item")}${nav("calendar", "calendar", "Contas")}${nav("cards", "credit-card", "Cartões", "finance-cards-nav")}${nav("recurrences", "rotate-ccw", "Recorrências", "finance-cards-nav")}<button class="mobile-new-record" id="mobileNewRecord" aria-label="Criar novo lançamento" title="Novo lançamento" ${state.view !== "agenda" && !canEdit() ? "disabled" : ""}>${icon("plus")}</button>${nav("purchases", "wallet", "Compras")}${nav("agenda", "bell", "Agenda", "organiza-agenda-nav")}${nav("settings", "settings", "Configurações")}<button class="nav-item mobile-nav-logout mobile-nav-voice" id="mobileNavVoice" type="button" aria-label="Executar comando de voz" title="Comando de voz">${icon("mic")}<small>Voz</small></button></nav><button class="logout voice-sidebar-command" id="desktopVoiceCommand" type="button">${icon("mic")} Comando de voz</button></aside>
+  <main class="workspace"><header class="workspace-head"><div class="workspace-title"><span class="mobile-brand"><img src="/assets/icons/oc-mark.webp" width="26" height="26" alt="">Organiza Contas</span><h1>${viewTitle()}</h1><p>${state.view === "agenda" ? "Seus compromissos pessoais" : state.selected ? esc(state.selected.name) : "Crie seu primeiro gerenciamento"}</p></div><div class="head-actions"><button type="button" class="finance-privacy-btn" id="financePrivacy" aria-pressed="${state.hideAmounts}" aria-label="${state.hideAmounts ? "Mostrar valores" : "Ocultar valores"}" title="${state.hideAmounts ? "Mostrar valores" : "Ocultar valores"}">${icon(state.hideAmounts ? "eye-off" : "eye")}<span>${state.hideAmounts ? "Mostrar" : "Ocultar"}</span></button>${managementSelect()}<button class="btn btn-primary" id="newRecord" ${!canEdit() ? "disabled" : ""}>${icon("plus")}<span>Novo lançamento</span></button></div></header>
+  ${state.view === "dashboard" ? onboarding.card()+agendaShortcut() : ""}${state.view === "agenda" ? agendaView() : state.view === "purchases" ? purchasesView() : state.view === "users" ? renderUsers() : state.view === "settings" ? renderSettings(monthName) : state.view === "planning" ? renderCashPlanning() : state.view === "calendar" ? renderCalendar(monthName) : state.view === "cards" ? renderCardsCenter(monthName) : state.view === "spaces" ? renderManagementCenter() : state.view === "recurrences" ? renderRecurrenceCenter() : state.view === "goals" ? renderGoalsCenter() : state.view === "comparison" ? renderMonthlyComparison() : renderDashboard(monthName)}${footerView()}</main></div><div id="modalRoot"></div>`;
   bindFooter(app);
   bindShell();
   if (state.view === "purchases") bindPurchases(state.selected?.id, canEdit(), state.hideAmounts, toast);
+  if (state.view === "agenda") bindAgenda(app, toast);
+  else verifyAgendaPush();
   onboarding.bind();
 }
 
@@ -590,6 +593,7 @@ function viewTitle() {
     settings: "Configurações",
     users: "Gestão de usuários",
     purchases: "Organiza Compras",
+    agenda: "Organiza Agenda",
   }[state.view];
 }
 const managementSymbols = { wallet: "Finanças pessoais", home: "Casa", users: "Família", "credit-card": "Cartões", chart: "Projetos", calendar: "Planejamento" };
@@ -2132,7 +2136,8 @@ function bindShell() {
     if (canEdit()) openRecordModal();
   });
   document.querySelector("#mobileNewRecord")?.addEventListener("click", () => {
-    if (canEdit()) openRecordModal();
+    if (state.view === "agenda") document.querySelector("[data-agenda-new]")?.click();
+    else if (canEdit()) openRecordModal();
   });
   document
     .querySelector("#shareBtn")
@@ -4417,6 +4422,7 @@ ApiService.observeAuth(async (user) => {
   document.querySelector("#onboardingRoot")?.remove();
   cleanupObservers();
   state.user = user;
+  resetAgendaSession(user?.uid);
   if (!user) {
     state.profile = null;
     state.managements = [];
@@ -4436,9 +4442,16 @@ ApiService.observeAuth(async (user) => {
         "Seu acesso está inativo ou ainda não foi autorizado pelo master.",
       );
     if (state.profile.mustChangePassword) { renderForcedPasswordChange(); return; }
+    const requestedView = new URLSearchParams(location.search).get("view");
+    if (["agenda", "calendar"].includes(requestedView)) { state.view = requestedView; history.replaceState(null, "", location.pathname); }
     observeManagements();
+    verifyAgendaPush();
   } catch (error) {
     toast(error.message, "danger");
     await ApiService.logout();
   }
 });
+
+// Recheck OS permission and device registration on each return to the installed app.
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible" && state.profile?.active && !state.profile.mustChangePassword) verifyAgendaPush();});
+window.addEventListener("focus",()=>{if(state.profile?.active && !state.profile.mustChangePassword) verifyAgendaPush();});

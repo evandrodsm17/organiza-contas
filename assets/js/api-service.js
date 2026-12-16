@@ -1,3 +1,4 @@
+import { agendaDeviceId } from './agenda-device.js';
 let authCallback = () => {};
 let currentUid;
 const observers = new Set();
@@ -66,7 +67,7 @@ export const ApiService = {
     if (!config.google) throw new Error('Login Google não configurado. Use e-mail e senha.');
     location.assign('/api/auth/google/start');
   },
-  async logout() { await request('/auth/logout', 'POST', {}); currentUid = null; await authCallback(null); },
+  async logout() { await request('/auth/logout', 'POST', {}, { 'X-Organiza-Agenda-Device': agendaDeviceId() }); currentUid = null; await authCallback(null); },
   profile: () => request('/profile'),
   observeManagements: (uid, callback, onError) => observe('/managements', callback, onError),
   createManagement: data => request('/managements', 'POST', data),
@@ -77,6 +78,12 @@ export const ApiService = {
   deleteManagement: id => request(managementPath(id), 'DELETE'),
   setMonthlyExpenseLimit: (id, month, amount) => request(`${managementPath(id)}/limit`, 'PUT', { month, amount }),
   setCashPlanning: (id, data) => request(`${managementPath(id)}/cash-planning`, 'PUT', data),
+  agendaList: () => request('/agenda'),
+  agendaSave: (data, id) => request('/agenda' + (id ? '/'+encodeURIComponent(id) : ''), id ? 'PATCH' : 'POST', data),
+  agendaDelete: id => request('/agenda/'+encodeURIComponent(id), 'DELETE'),
+  agendaPushStatus: () => request('/agenda/push/'+agendaDeviceId()),
+  agendaPushEnable: subscription => request('/agenda/push/'+agendaDeviceId(), 'PUT', subscription),
+  agendaPushDisable: () => request('/agenda/push/'+agendaDeviceId(), 'DELETE'),
   pushConfig: () => request('/push/config'),
   setPushSettings: (id, data) => request(`${managementPath(id)}/push-settings`, 'PUT', data),
   subscribePush: (id, subscription) => request(`${managementPath(id)}/push-subscriptions`, 'POST', subscription),
@@ -102,3 +109,4 @@ export const ApiService = {
     currentUid = user.uid; await authCallback(user); return user;
   }
 };
+

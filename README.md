@@ -44,3 +44,17 @@ tar -xzf recuperado.tar.gz -C recuperacao
 Informe a senha do backup no terminal. O utilitário rejeita senha errada ou arquivo adulterado e não sobrescreve arquivo de saída existente. Só extraia arquivos de backups próprios e confiáveis. O TAR decifrado contém material sensível: não envie ao Git, não coloque em diretórios públicos e mantenha permissões restritas.
 
 Em uma instalação nova e parada, copie `recuperacao/organiza.sqlite` e `recuperacao/uploads/` para o volume de dados vazio, com proprietário e permissões adequados ao usuário do container. Configure `ATTACHMENT_ENCRYPTION_KEY` no .env com o conteúdo de `recuperacao/attachment-key.txt`. Não copie esse TXT para o volume público. Configure novamente domínio, OAuth, chaves VAPID e demais parâmetros de implantação (não são incluídos). Não substitua arquivos de um banco em execução nem reutilize WAL/SHM de outra instalação. Teste login, contagens e comprovantes em uma instância isolada antes de produção. Apague com segurança as cópias decifradas quando não forem mais necessárias. Consulte também deploy/README.md para a operação e o backup periódico local.
+
+
+## Organiza Agenda
+
+Módulo pessoal vinculado à conta autenticada, independente dos gerenciamentos financeiros (inclusive usuários que só têm acesso de leitura às finanças). Permite cadastrar consultas, exames, retornos e outros compromissos, visualizar o calendário, editar, concluir, cancelar e excluir. A atualização cria as tabelas SQLite automaticamente; os backups existentes incluem os novos registros. A exportação portátil não leva as autorizações de push da agenda; reative os dispositivos após restaurá-la.
+
+### Lembretes do PWA
+
+O lembrete padrão é um dia antes da data agendada, a partir das 08:00 no fuso `America/Sao_Paulo`. O servidor verifica os lembretes a cada minuto e envia Web Push ao dispositivo que optou por recebê-los. Compromissos concluídos, cancelados ou sem lembrete não geram envio. O conteúdo da notificação não revela título, local, categoria nem observações do compromisso na tela bloqueada.
+
+- Configure no .env persistente da VPS as chaves existentes `WEB_PUSH_VAPID_PUBLIC_KEY`, `WEB_PUSH_VAPID_PRIVATE_KEY` e `WEB_PUSH_CONTACT`. Se ainda não existem, gere o par **uma única vez** com `npx web-push generate-vapid-keys --json`, mantenha a chave privada fora do Git e reinicie o serviço. Não substitua um par em uso: os dispositivos previamente inscritos podem precisar ser registrados novamente.
+- No PWA, abra Organiza Agenda e pressione **Ativar notificações**. A página verifica o suporte, a permissão do sistema e a inscrição no servidor ao entrar e ao retornar ao app. No iOS, use a versão instalada na Tela de Início.
+- A inscrição é independente dos avisos financeiros. Sair da conta remove a inscrição da agenda neste navegador; ao entrar novamente, confira a situação e ative se necessário.
+- O envio funciona com o app fechado, desde que a VPS, o serviço de push, a internet e as permissões de notificação estejam disponíveis. O sistema tenta novamente durante o dia anterior em caso de falha temporária; não garante o instante exato da exibição no aparelho.
