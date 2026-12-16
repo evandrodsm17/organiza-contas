@@ -50,6 +50,12 @@ Em uma instalação nova e parada, copie `recuperacao/organiza.sqlite` e `recupe
 
 Módulo pessoal vinculado à conta autenticada, independente dos gerenciamentos financeiros (inclusive usuários que só têm acesso de leitura às finanças). Permite cadastrar consultas, exames, retornos e outros compromissos, visualizar o calendário, editar, concluir, cancelar e excluir. A atualização cria as tabelas SQLite automaticamente; os backups existentes incluem os novos registros. A exportação portátil não leva as autorizações de push da agenda; reative os dispositivos após restaurá-la.
 
+### Compartilhar compromissos
+
+No cadastro, informe opcionalmente o e-mail de outra conta ativa do Organiza Contas. Em um agendamento existente, use **Compartilhar** para adicionar pessoas (até 20 por compromisso) e remover acessos. Os convidados recebem a mesma informação na própria Agenda, inclusive local e observações, em modo de consulta; não podem editar, excluir ou redistribuir o agendamento. O criador pode alterar o compromisso e revogar acessos; o convidado pode removê-lo da própria agenda sem afetar o original. O filtro Origem separa os compromissos criados por você dos recebidos. O calendário é atualizado ao entrar, pelo botão Atualizar e a cada 15 segundos enquanto a Agenda está visível.
+
+Cada pessoa compartilhada que tiver autorizado as notificações no seu aparelho recebe o mesmo lembrete do dia anterior, sem detalhes privados no push. As tabelas de compartilhamento são criadas automaticamente e incluídas no backup SQLite.
+
 ### Lembretes do PWA
 
 O lembrete padrão é um dia antes da data agendada, a partir das 08:00 no fuso `America/Sao_Paulo`. O servidor verifica os lembretes a cada minuto e envia Web Push ao dispositivo que optou por recebê-los. Compromissos concluídos, cancelados ou sem lembrete não geram envio. O conteúdo da notificação não revela título, local, categoria nem observações do compromisso na tela bloqueada.
