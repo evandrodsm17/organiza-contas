@@ -82,3 +82,11 @@ test('agenda views and filter include calendar, permission state, date and statu
  assert.deepEqual(agendaFilter([fixture,{...fixture,status:'done'}],{today:'2026-12-16',month:'2026-12'}),[fixture]);
  assert.equal(agendaFilter([fixture],{filter:'day',day:'2026-12-16'}).length,0);
 });
+
+test('agenda navigation is next to compras and dashboard has no duplicate shortcut',async()=>{
+ const app=await readFile(new URL('../assets/js/app.js',import.meta.url),'utf8');
+ assert.match(app,/nav\("purchases", "wallet", "Compras"\)\}\$\{nav\("agenda", "bell", "Agenda", "organiza-agenda-nav"\)/);
+ assert.doesNotMatch(app,/agendaShortcut/);
+ assert.doesNotMatch(agendaView(),/agenda-shortcut|data-compact/);
+ assert.match(agendaView(),/data-agenda-notification/);
+});
