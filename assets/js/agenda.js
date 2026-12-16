@@ -7,7 +7,6 @@ const art='<img src="/assets/img/agenda/calendar.webp" width="160" height="160" 
 const todayKey=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const tomorrowKey=()=>new Date(Date.parse(todayKey()+'T00:00:00Z')+86400000).toISOString().slice(0,10);
 const formatDate=d=>new Intl.DateTimeFormat('pt-BR',{timeZone:'UTC',weekday:'short',day:'numeric',month:'short',year:'numeric'}).format(new Date(d+'T12:00:00Z'));
-export const isInstalledPwa=()=>matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone===true;
 const supported=()=>window.isSecureContext && 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window;
 let uid=null, pushState='checking', pushJob=null, pushAction=false;
 const messages={
@@ -22,23 +21,19 @@ const messages={
 export function resetAgendaSession(userId){
   uid=userId||null;pushState='checking';pushJob=null;pushAction=false;
 }
-export function agendaNotice(compact=false){
- return '<div class="agenda-notice'+(compact?' agenda-notice-compact':'')+'" data-agenda-notification data-compact="'+(compact?'1':'0')+'" aria-live="polite"></div>';
+function agendaNotice(){
+ return '<div class="agenda-notice" data-agenda-notification aria-live="polite"></div>';
 }
 function paintNotifications(){
   for(const el of document.querySelectorAll('[data-agenda-notification]')){
-    const compact=el.dataset.compact==='1';
-    el.hidden=compact&&(!isInstalledPwa()||pushState==='enabled'||pushState==='checking');
     el.dataset.status=pushState;
     const [title,description]=messages[pushState];
     el.innerHTML='<span class="agenda-notice-icon" aria-hidden="true">🔔</span><div><strong>'+title+'</strong><p>'+description+'</p></div><div class="agenda-notice-actions">'+(
-     compact?'<button type="button" class="agenda-soft" data-agenda-open>Ver agenda</button>':
      pushState==='enabled'?'<button type="button" class="agenda-soft" data-agenda-push="off">Desativar neste aparelho</button>':
      pushState==='disabled'?'<button type="button" class="agenda-primary" data-agenda-push="on">Ativar notificações</button>':
      ['denied','error','unconfigured','unsupported'].includes(pushState)?'<button type="button" class="agenda-soft" data-agenda-push="check">Verificar novamente</button>':''
     )+'</div>';
     el.querySelectorAll('[data-agenda-push]').forEach(b=>{b.disabled=pushAction;b.onclick=()=>changePush(b.dataset.agendaPush);});
-    el.querySelector('[data-agenda-open]')?.addEventListener('click',()=>document.querySelector('[data-view="agenda"]')?.click());
   }
 }
 export function verifyAgendaPush(){
@@ -103,9 +98,6 @@ async function changePush(action){
  finally{if(session===uid){pushAction=false;paintNotifications();}}
 }
 
-export function agendaShortcut(){
- return '<button class="agenda-shortcut" type="button" data-go="agenda"><span>'+art+'</span><div><b>Organiza Agenda</b><small>Consultas, exames e compromissos pessoais</small></div><span aria-hidden="true">›</span></button>'+agendaNotice(true);
-}
 export function agendaView(){
  return `<section class="oc-agenda" id="agendaModule">
  <div class="agenda-hero"><div><h2>Organiza <span>Agenda</span></h2><p>Seus compromissos, consultas e exames em um só lugar.</p><button class="agenda-primary agenda-hero-button" type="button" data-agenda-new>+ Novo compromisso</button></div>${art}</div>
