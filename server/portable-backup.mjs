@@ -45,6 +45,9 @@ export async function createPortableBackup({ db, uploads, encryptionKey, passphr
       if (integrity.some(row => Object.values(row)[0] !== 'ok')) throw problem('Banco inconsistente. Backup cancelado.');
       if (copy.prepare('PRAGMA foreign_key_check').all().length) throw problem('Existem referências inválidas no banco.');
       copy.exec('DELETE FROM sessions; PRAGMA journal_mode=DELETE;');
+      if (copy.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='agenda_push_devices'").get()) {
+        copy.exec('DELETE FROM agenda_push_devices;');
+      }
       const files = copy.prepare('SELECT file FROM attachments').all();
       let bytes = statSync(snapshot).size;
       if (bytes > limit) throw problem('Base acima do limite da exportação web. Utilize o backup da VPS.', 413);
