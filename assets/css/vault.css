@@ -1,0 +1,27 @@
+/* Organiza Senhas — amber, shared surfaces and responsive layout. */
+.vault-shell .workspace-head .head-actions {display:none}
+.organiza-vault-nav.active{background:#a56816!important;color:white!important;box-shadow:inset 0 -2px #f7cc79!important}
+.oc-vault{--vault-accent:#95580c;--vault-tint:#fff1d6;--vault-gold:#c38326;display:grid;gap:16px;max-width:1100px;min-width:0;margin-inline:auto}
+html[data-theme="dark"] .oc-vault{--vault-accent:#f6cc80;--vault-tint:#382a18}
+.vault-hero{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:180px;padding:24px clamp(20px,4vw,40px);border-radius:22px;color:#fff;background:radial-gradient(ellipse at 90% 20%,#e2a53c,transparent 60%),linear-gradient(120deg,#62400e,#a36617 75%,#b77a23);overflow:hidden}
+.vault-hero h2{font-size:clamp(27px,4vw,39px);margin:10px 0 8px;color:white;line-height:1.15}.vault-hero h2 em{font-style:normal;color:#ffe2a8}.vault-hero p{color:#fff2d6;margin:0;font-size:15px}
+.vault-hero img{object-fit:contain;width:clamp(90px,24%,170px);height:auto;filter:drop-shadow(0 12px 10px #39240a70)}
+.vault-beta{font-size:10px;font-weight:800;letter-spacing:.08em;border:1px solid #ffffff55;border-radius:30px;padding:4px 10px}
+.vault-warning{border:1px solid #d49740aa;background:var(--vault-tint);color:var(--vault-accent);border-radius:12px;padding:12px 15px;font-size:13px;line-height:1.5}
+.vault-panel{padding:clamp(16px,3vw,26px);border:1px solid var(--line);border-radius:17px;background:var(--surface);min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:13px}
+.vault-panel h3{font-size:22px;margin:0}.vault-panel > button{align-self:flex-start}.vault-muted,.vault-status{font-size:13px;color:var(--muted);margin:0;line-height:1.5}.vault-status:empty{display:none}
+.oc-vault button{font:inherit;font-size:13px;font-weight:650;border:1px solid transparent;border-radius:10px;padding:10px 14px;cursor:pointer;min-height:40px;line-height:1.3}
+.oc-vault button:focus-visible,.oc-vault input:focus-visible,.oc-vault select:focus-visible,.oc-vault textarea:focus-visible{outline:3px solid #cf902c;outline-offset:2px}.oc-vault button:disabled{opacity:.55;cursor:not-allowed}
+.vault-primary{background:#a66a1b;color:white}.vault-primary:hover{background:#8b5514}.vault-soft{background:var(--vault-tint);color:var(--vault-accent)}.vault-danger{background:transparent;color:#b63e48;border-color:#bd545455!important}
+html[data-theme="dark"] .vault-danger{color:#ffb1b7}
+.vault-form{display:grid;gap:14px;max-width:660px;width:100%;align-self:flex-start}.vault-form>button{justify-self:start}
+.vault-field{display:grid;gap:6px;min-width:0;font-size:13px;font-weight:600;align-self:end}
+.oc-vault :is(input:not([type=checkbox]),select,textarea){background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:10px;min-height:42px;padding:9px 11px;font:inherit;width:100%;min-width:0}
+.oc-vault textarea{min-height:85px;resize:vertical}.oc-vault input[type=checkbox]{width:17px;height:17px;accent-color:#b47520;flex:none}
+.vault-check{display:flex;align-items:center;gap:8px;font-size:13px;line-height:1.45}
+.vault-actions,.vault-filters{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.vault-filters{padding:8px 0}.vault-filters input[type=search]{flex:1;min-width:165px}.vault-filters select{width:auto;max-width:100%}.vault-actions .vault-field{max-width:96px}
+.vault-list{display:grid;gap:10px}.vault-item{border:1px solid var(--line);border-radius:13px;padding:12px;display:flex;align-items:center;gap:12px;min-width:0}
+.vault-item-mark{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--vault-tint);flex:none;font-size:23px}
+.vault-item-details{flex:1;min-width:0;display:grid;gap:4px;overflow-wrap:anywhere}.vault-item-details strong{font-size:16px}.vault-item-details small{font-size:12px;color:var(--muted)}
+.vault-empty{margin:0;color:var(--muted);text-align:center;border:1px dashed var(--line);padding:24px;border-radius:12px}.vault-recovery-code{background:var(--vault-tint);color:var(--vault-accent);border-radius:10px;padding:18px;overflow-wrap:anywhere;user-select:all;font-size:17px}
+@media(max-width:760px){.app-shell.vault-beta-nav>aside nav{display:grid;grid-template-columns:repeat(8,minmax(48px,1fr));overflow-x:auto;gap:2px}.app-shell.vault-beta-nav>aside nav .mobile-new-record{top:0}.vault-item{flex-wrap:wrap}.vault-item .vault-actions{width:100%}.vault-hero{min-height:145px}.vault-panel{gap:12px}}

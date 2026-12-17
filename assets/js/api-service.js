@@ -15,7 +15,7 @@ async function request(path, method = 'GET', data, headers = {}) {
     if (response.status === 401 && currentUid) { currentUid = null; authCallback(null); }
     throw new Error(result.error || 'Não foi possível concluir a operação.');
   }
-  if (method !== 'GET') for (const refresh of observers) refresh();
+  if (method !== 'GET' && path !== '/vault') for (const refresh of observers) refresh();
   return result;
 }
 
@@ -69,6 +69,9 @@ export const ApiService = {
   },
   async logout() { await request('/auth/logout', 'POST', {}, { 'X-Organiza-Agenda-Device': agendaDeviceId() }); currentUid = null; await authCallback(null); },
   profile: () => request('/profile'),
+  vaultGet: () => request('/vault'),
+  vaultCreate: data => request('/vault','POST',data),
+  vaultSave: data => request('/vault','PUT',data),
   observeManagements: (uid, callback, onError) => observe('/managements', callback, onError),
   createManagement: data => request('/managements', 'POST', data),
   updateManagement: (id, data) => request(managementPath(id), 'PATCH', data),

@@ -1,3 +1,4 @@
+import { initializeVault, vaultRoute } from './vault.mjs';
 import { initializeAgenda, agendaRoute, sendAgendaReminders, removeAgendaDevice } from './agenda.mjs';
 import appPackage from '../package.json' with { type: 'json' };
 import { initializePurchases, purchasesRoute } from './purchases.mjs';
@@ -59,7 +60,7 @@ async function body(req, limit = 256 * 1024, raw = false) {
   } catch { fail(400, 'JSON inválido.'); }
 }
 
-export async function createApp({ dataDir = process.env.DATA_DIR || './data', origin = process.env.APP_ORIGIN || 'http://localhost:3000', googleClientId = process.env.GOOGLE_CLIENT_ID, googleClientSecret = process.env.GOOGLE_CLIENT_SECRET, trustProxy = process.env.TRUST_PROXY === '1', attachmentEncryptionKey = process.env.ATTACHMENT_ENCRYPTION_KEY } = {}) {
+export async function createApp({ dataDir = process.env.DATA_DIR || './data', origin = process.env.APP_ORIGIN || 'http://localhost:3000', googleClientId = process.env.GOOGLE_CLIENT_ID, googleClientSecret = process.env.GOOGLE_CLIENT_SECRET, trustProxy = process.env.TRUST_PROXY === '1', attachmentEncryptionKey = process.env.ATTACHMENT_ENCRYPTION_KEY, vaultBeta = process.env.ORGANIZA_VAULT_BETA === '1' } = {}) {
   origin = new URL(origin).origin;
   if (process.env.NODE_ENV === 'production' && !origin.startsWith('https://')) throw new Error('APP_ORIGIN deve usar HTTPS em produção.');
   const secure = origin.startsWith('https://');
@@ -67,6 +68,7 @@ export async function createApp({ dataDir = process.env.DATA_DIR || './data', or
   const store = openStore(dataDir);
   initializePurchases(store.db);
   initializeAgenda(store.db);
+  initializeVault(store.db);
   const encryptionKey = attachmentKey(attachmentEncryptionKey);
   const vapidPublicKey = process.env.WEB_PUSH_VAPID_PUBLIC_KEY || '';
   const vapidPrivateKey = process.env.WEB_PUSH_VAPID_PRIVATE_KEY || '';
@@ -238,7 +240,11 @@ export async function createApp({ dataDir = process.env.DATA_DIR || './data', or
           return json(res, publicUser(store.user(user.id)));
         }
         if (user.mustChangePassword && path !== '/api/profile') fail(403, 'Altere sua senha temporária antes de continuar.');
-        if (path === '/api/profile' && method === 'GET') return json(res, user);
+        if (path === '/api/profile' && method === 'GET') return json(res, { ...user, vaultBetaEnabled: vaultBeta === true });
+        if (parts[1] === 'vault') {
+          if (!vaultBeta) fail(404, 'Recurso não encontrado.');
+          return await vaultRoute({store,user,parts,method,req,res,body,json});
+        }
         if (parts[1] === 'agenda') return await agendaRoute({store,user,parts,method,req,res,body,json,pushReady});
         if (path === '/api/admin/backup' && method === 'POST') {
           master(user);
