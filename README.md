@@ -64,3 +64,15 @@ O lembrete padrão é um dia antes da data agendada, a partir das 08:00 no fuso 
 - No PWA, abra Organiza Agenda e pressione **Ativar notificações**. A página verifica o suporte, a permissão do sistema e a inscrição no servidor ao entrar e ao retornar ao app. No iOS, use a versão instalada na Tela de Início.
 - A inscrição é independente dos avisos financeiros. Sair da conta remove a inscrição da agenda neste navegador; ao entrar novamente, confira a situação e ative se necessário.
 - O envio funciona com o app fechado, desde que a VPS, o serviço de push, a internet e as permissões de notificação estejam disponíveis. O sistema tenta novamente durante o dia anterior em caso de falha temporária; não garante o instante exato da exibição no aparelho.
+
+### Organiza Senhas (beta experimental)
+
+O módulo está desativado por padrão. Para experimentar **apenas em desenvolvimento, com credenciais fictícias**, use uma base de testes separada e `ORGANIZA_VAULT_BETA=1 npm start` em localhost. Não habilite para usuários reais sem revisão independente de segurança.
+
+- O cofre é pessoal: a autenticação normal controla o acesso ao envelope, e uma frase-senha mestra independente desbloqueia os dados no navegador. Não há compartilhamento administrativo.
+- Formato v1: Web Crypto, PBKDF2-HMAC-SHA-256 (600 mil iterações, salt aleatório de 16 bytes), chave de dados aleatória de 256 bits e AES-256-GCM com IV de 96 bits aleatório por operação. A autenticação inclui o identificador da conta/cofre, finalidade e revisão dos dados. A API recebe apenas envelope autenticado criptografado (títulos, senha, login, site, notas, categorias, favoritos e datas ficam no payload).
+- Guarde a chave aleatória de recuperação de 256 bits offline: ela permite criar uma nova senha mestra no mesmo cofre/conta. A senha mestra, a chave de dados e a chave de recuperação em claro não são persistidas pelo app. Sem a senha ou a chave de recuperação, a redefinição do login não recupera o cofre.
+- Bloqueio ao sair do módulo, perder foco, deixar a página ou após dois minutos de inatividade. As referências são descartadas (JavaScript não garante sobrescrita da memória). Clipboard, preenchimento do navegador, captura de tela e dispositivo comprometido não estão sob controle do cofre.
+- Revisões otimistas evitam sobrescrita acidental por outra sessão. O servidor não consegue verificar a autenticidade criptográfica do conteúdo ou impedir a destruição intencional por alguém com sessão/servidor comprometido.
+- Exportação de envelope criptografado está disponível; restauração via interface ainda não implementada. O backup integral da aplicação preserva a tabela de envelopes. A chave é vinculada ao ID imutável da conta; não migre envelopes entre contas.
+- Limitações da beta: código entregue pelo mesmo servidor/origem do restante da SPA; XSS, código malicioso, dependências ou servidor comprometidos podem capturar segredos durante o desbloqueio. Antes de produção: revisão de segurança, isolamento de origem, testes de navegador/PWA, autenticação multifator, restauração testada e estratégia de recuperação/rollback. Não usar credenciais reais nesta etapa.

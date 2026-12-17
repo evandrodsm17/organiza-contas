@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
+import { initializeVault } from '../server/vault.mjs';
+import { createVault, unlockVault, saveVault } from '../assets/js/vault-crypto.js';
 import { openStore } from '../server/store.mjs';
 import { createPortableBackup, decryptPortableBackup } from '../server/portable-backup.mjs';
 
@@ -16,6 +18,12 @@ test('portable backup preserves database and attachments, strips sessions, rejec
     const uploads=join(dir,'uploads'); mkdirSync(uploads);
     store.db.prepare('INSERT INTO users(id,email,password,data) VALUES (?,?,?,?)').run('u','test@example.invalid','test-hash',JSON.stringify({name:'Test',role:'master'}));
     store.db.prepare('INSERT INTO sessions VALUES (?,?,?)').run('token','u',Date.now()+60000);
+    initializeVault(store.db);
+    const master='fake-master-passphrase-for-tests';
+    const initial=await createVault('u',master);
+    const item={id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',title:'Fake account',username:'test@example.invalid',password:'synthetic-secret',website:'',notes:'',category:'Pessoal',favorite:false,updatedAt:'2026-12-17T12:00:00.000Z'};
+    const vault=await saveVault('u',initial.envelope,initial.key,[item]);
+    store.db.prepare('INSERT INTO password_vaults VALUES (?,?,?)').run('u',vault.revision,JSON.stringify(vault));
     store.putManagement('m',{name:'Test',ownerId:'u',memberIds:['u']});
     store.db.prepare('INSERT INTO attachments VALUES (?,?,?,?,?)').run('a','m','test.pdf','application/pdf','a');
     writeFileSync(join(uploads,'a'),'fixture');
@@ -36,6 +44,9 @@ test('portable backup preserves database and attachments, strips sessions, rejec
       assert.equal(restored.prepare('SELECT count(*) AS n FROM users').get().n,1);
       assert.equal(restored.prepare('SELECT count(*) AS n FROM sessions').get().n,0);
       assert.equal(restored.prepare('SELECT count(*) AS n FROM attachments').get().n,1);
+      const encrypted=restored.prepare('SELECT envelope FROM password_vaults WHERE user_id=?').get('u').envelope;
+      assert.ok(!encrypted.includes(item.password));
+      assert.deepEqual((await unlockVault('u',JSON.parse(encrypted),master)).items,[item]);
     } finally {restored.close();}
     assert.equal(store.db.prepare('SELECT count(*) AS n FROM sessions').get().n,1);
     rmSync(join(uploads,'a'));

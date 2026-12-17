@@ -1,3 +1,4 @@
+import { vaultView, bindVault, resetVaultSession } from "./vault.js";
 import { agendaView, bindAgenda, resetAgendaSession, verifyAgendaPush } from "./agenda.js";
 import { footerView, bindFooter } from "./app-footer.js";
 import { purchasesView, bindPurchases } from "./purchases.js";
@@ -444,6 +445,7 @@ function cleanupObservers() {
 }
 
 function renderPublic(showLogin = false) {
+  resetVaultSession();
   app.innerHTML = `<header class="public-header"><a class="brand" href="#"><img class="brand-logo" src="/assets/icons/oc-mark.webp" alt="" width="48" height="48"><span>Organiza<span class="oc-word-accent"> Contas</span></span></a><div class="public-actions">${themeButton()}<button class="btn btn-ghost" id="loginOpen">Entrar</button></div></header>
   <main><section class="hero"><div class="hero-copy"><span class="eyebrow">FINANÇAS EM CONJUNTO</span><h1>As contas do mês,<br><em>claras para todos.</em></h1><p>Organize receitas, vencimentos, pagamentos e comprovantes em um calendário compartilhado com quem cuida das finanças com você.</p><button class="btn btn-primary" id="heroLogin">Acessar meu espaço <span>→</span></button><div class="oc-public-companion"><img src="/assets/icons/oc-mascot.webp" width="112" height="160" alt=""><div><strong>Mais controle, menos preocupação.</strong><small>Organize sua vida financeira, um passo de cada vez.</small></div></div><div class="hero-points"><span>✓ Calendário mensal</span><span>✓ Acesso compartilhado</span><span>✓ Comprovantes seguros</span></div></div>
   <div class="hero-visual"><div class="mock-card"><div class="mock-head"><span>Resumo de julho</span><b>${money.format(5280)}</b></div><div class="mock-progress"><i></i></div><div class="mock-row">${categoryIconBadge({ type: "expense", category: "Energia" })}<div><b>Energia</b><small>Vence dia 12</small></div><strong>${money.format(219.4)}</strong></div><div class="mock-row">${categoryIconBadge({ type: "income", category: "Salário" })}<div><b>Salário</b><small>Recebido dia 05</small></div><strong class="positive">+ ${money.format(4800)}</strong></div><div class="mock-row">${categoryIconBadge({ type: "expense", category: "Internet" })}<div><b>Internet</b><small>Pago antecipado</small></div><span class="pill paid">Pago</span></div></div></div></section>
@@ -510,8 +512,8 @@ function observeManagements() {
       state.selected =
         items.find((item) => item.id === selectedId) || items[0] || null;
       if (state.selected?.id !== selectedId) observeSelectedManagement();
-      if (state.view !== "agenda" || !document.querySelector("#agendaModule")) renderApp();
-      if (state.view !== "agenda") onboarding.start(true);
+      if (!["agenda","vault"].includes(state.view) || !document.querySelector("#agendaModule,#vaultModule")) renderApp();
+      if (!["agenda","vault"].includes(state.view)) onboarding.start(true);
     },
     serviceError,
   );
@@ -524,7 +526,7 @@ function observeTransactions() {
     state.selected.id,
     (items) => {
       state.transactions = items;
-      if (state.view !== "agenda") renderApp();
+      if (!["agenda","vault"].includes(state.view)) renderApp();
     },
     serviceError,
   );
@@ -540,7 +542,7 @@ function observeCards() {
       state.cards = items;
       const recordForm = document.querySelector("#recordForm");
       if (recordForm) refreshRecordCardField(recordForm);
-      else if (state.view !== "agenda") renderApp();
+      else if (!["agenda","vault"].includes(state.view)) renderApp();
     },
     serviceError,
   );
@@ -552,19 +554,22 @@ function observeSelectedManagement() {
 }
 
 function renderApp() {
+  resetVaultSession();
   if (onboarding.isOpen()) return;
+  if (state.view === "vault" && !state.profile?.vaultBetaEnabled) state.view = "dashboard";
   if (state.profile?.mustChangePassword) { renderForcedPasswordChange(); return; }
   const monthName = new Intl.DateTimeFormat("pt-BR", {
     month: "long",
     year: "numeric",
     timeZone: "UTC",
   }).format(new Date(`${state.month}-01T12:00:00Z`));
-  app.innerHTML = `<div class="app-shell ${state.view === "agenda" ? "agenda-shell" : ""}"><aside><a class="brand brand-light" href="#"><img class="brand-logo" src="/assets/icons/oc-mark.webp" alt="" width="48" height="48"><span>Organiza<span class="oc-word-accent"> Contas</span></span></a><div class="profile"><span>${initials(state.profile.name)}</span><div><b>${esc(state.profile.name)}</b><small>${state.profile.role === "master" ? "Administrador master" : state.profile.canManageUsers ? "Gestor de contas" : "Usuário"}</small></div><button class="profile-logout" id="desktopLogout" type="button" aria-label="Sair da conta" title="Sair da conta">${icon("logout")}</button></div><nav>${nav("dashboard", "home", "Visão geral")}${nav("planning", "chart", "Planejamento", "planning-nav-item")}${nav("calendar", "calendar", "Contas")}${nav("cards", "credit-card", "Cartões", "finance-cards-nav")}${nav("recurrences", "rotate-ccw", "Recorrências", "finance-cards-nav")}<button class="mobile-new-record" id="mobileNewRecord" aria-label="Criar novo lançamento" title="Novo lançamento" ${state.view !== "agenda" && !canEdit() ? "disabled" : ""}>${icon("plus")}</button>${nav("purchases", "wallet", "Compras")}${nav("agenda", "bell", "Agenda", "organiza-agenda-nav")}${nav("settings", "settings", "Configurações")}<button class="nav-item mobile-nav-logout mobile-nav-voice" id="mobileNavVoice" type="button" aria-label="Executar comando de voz" title="Comando de voz">${icon("mic")}<small>Voz</small></button></nav><button class="logout voice-sidebar-command" id="desktopVoiceCommand" type="button">${icon("mic")} Comando de voz</button></aside>
-  <main class="workspace"><header class="workspace-head"><div class="workspace-title"><span class="mobile-brand"><img src="/assets/icons/oc-mark.webp" width="26" height="26" alt="">Organiza Contas</span><h1>${viewTitle()}</h1><p>${state.view === "agenda" ? "Seus compromissos pessoais" : state.selected ? esc(state.selected.name) : "Crie seu primeiro gerenciamento"}</p></div><div class="head-actions"><button type="button" class="finance-privacy-btn" id="financePrivacy" aria-pressed="${state.hideAmounts}" aria-label="${state.hideAmounts ? "Mostrar valores" : "Ocultar valores"}" title="${state.hideAmounts ? "Mostrar valores" : "Ocultar valores"}">${icon(state.hideAmounts ? "eye-off" : "eye")}<span>${state.hideAmounts ? "Mostrar" : "Ocultar"}</span></button>${managementSelect()}<button class="btn btn-primary" id="newRecord" ${!canEdit() ? "disabled" : ""}>${icon("plus")}<span>Novo lançamento</span></button></div></header>
-  ${state.view === "dashboard" ? onboarding.card() : ""}${state.view === "agenda" ? agendaView() : state.view === "purchases" ? purchasesView() : state.view === "users" ? renderUsers() : state.view === "settings" ? renderSettings(monthName) : state.view === "planning" ? renderCashPlanning() : state.view === "calendar" ? renderCalendar(monthName) : state.view === "cards" ? renderCardsCenter(monthName) : state.view === "spaces" ? renderManagementCenter() : state.view === "recurrences" ? renderRecurrenceCenter() : state.view === "goals" ? renderGoalsCenter() : state.view === "comparison" ? renderMonthlyComparison() : renderDashboard(monthName)}${footerView()}</main></div><div id="modalRoot"></div>`;
+  app.innerHTML = `<div class="app-shell ${state.view === "agenda" ? "agenda-shell" : state.view === "vault" ? "vault-shell" : ""} ${state.profile.vaultBetaEnabled ? "vault-beta-nav" : ""}"><aside><a class="brand brand-light" href="#"><img class="brand-logo" src="/assets/icons/oc-mark.webp" alt="" width="48" height="48"><span>Organiza<span class="oc-word-accent"> Contas</span></span></a><div class="profile"><span>${initials(state.profile.name)}</span><div><b>${esc(state.profile.name)}</b><small>${state.profile.role === "master" ? "Administrador master" : state.profile.canManageUsers ? "Gestor de contas" : "Usuário"}</small></div><button class="profile-logout" id="desktopLogout" type="button" aria-label="Sair da conta" title="Sair da conta">${icon("logout")}</button></div><nav>${nav("dashboard", "home", "Visão geral")}${nav("planning", "chart", "Planejamento", "planning-nav-item")}${nav("calendar", "calendar", "Contas")}${nav("cards", "credit-card", "Cartões", "finance-cards-nav")}${nav("recurrences", "rotate-ccw", "Recorrências", "finance-cards-nav")}<button class="mobile-new-record" id="mobileNewRecord" aria-label="Criar novo lançamento" title="Novo lançamento" ${!["agenda","vault"].includes(state.view) && !canEdit() ? "disabled" : ""}>${icon("plus")}</button>${nav("purchases", "wallet", "Compras")}${nav("agenda", "bell", "Agenda", "organiza-agenda-nav")}${state.profile.vaultBetaEnabled ? nav("vault", "lock", "Senhas", "organiza-vault-nav") : ""}${nav("settings", "settings", "Configurações")}<button class="nav-item mobile-nav-logout mobile-nav-voice" id="mobileNavVoice" type="button" aria-label="Executar comando de voz" title="Comando de voz">${icon("mic")}<small>Voz</small></button></nav><button class="logout voice-sidebar-command" id="desktopVoiceCommand" type="button">${icon("mic")} Comando de voz</button></aside>
+  <main class="workspace"><header class="workspace-head"><div class="workspace-title"><span class="mobile-brand"><img src="/assets/icons/oc-mark.webp" width="26" height="26" alt="">Organiza Contas</span><h1>${viewTitle()}</h1><p>${state.view === "agenda" ? "Seus compromissos pessoais" : state.view === "vault" ? "Cofre pessoal" : state.selected ? esc(state.selected.name) : "Crie seu primeiro gerenciamento"}</p></div><div class="head-actions"><button type="button" class="finance-privacy-btn" id="financePrivacy" aria-pressed="${state.hideAmounts}" aria-label="${state.hideAmounts ? "Mostrar valores" : "Ocultar valores"}" title="${state.hideAmounts ? "Mostrar valores" : "Ocultar valores"}">${icon(state.hideAmounts ? "eye-off" : "eye")}<span>${state.hideAmounts ? "Mostrar" : "Ocultar"}</span></button>${managementSelect()}<button class="btn btn-primary" id="newRecord" ${!canEdit() ? "disabled" : ""}>${icon("plus")}<span>Novo lançamento</span></button></div></header>
+  ${state.view === "dashboard" ? onboarding.card() : ""}${state.view === "vault" ? vaultView() : state.view === "agenda" ? agendaView() : state.view === "purchases" ? purchasesView() : state.view === "users" ? renderUsers() : state.view === "settings" ? renderSettings(monthName) : state.view === "planning" ? renderCashPlanning() : state.view === "calendar" ? renderCalendar(monthName) : state.view === "cards" ? renderCardsCenter(monthName) : state.view === "spaces" ? renderManagementCenter() : state.view === "recurrences" ? renderRecurrenceCenter() : state.view === "goals" ? renderGoalsCenter() : state.view === "comparison" ? renderMonthlyComparison() : renderDashboard(monthName)}${footerView()}</main></div><div id="modalRoot"></div>`;
   bindFooter(app);
   bindShell();
   if (state.view === "purchases") bindPurchases(state.selected?.id, canEdit(), state.hideAmounts, toast);
+  if (state.view === "vault") bindVault(app, state.user.uid, toast);
   if (state.view === "agenda") bindAgenda(app, toast);
   else verifyAgendaPush();
   onboarding.bind();
@@ -594,6 +599,7 @@ function viewTitle() {
     users: "Gestão de usuários",
     purchases: "Organiza Compras",
     agenda: "Organiza Agenda",
+    vault: "Organiza Senhas",
   }[state.view];
 }
 const managementSymbols = { wallet: "Finanças pessoais", home: "Casa", users: "Família", "credit-card": "Cartões", chart: "Projetos", calendar: "Planejamento" };
@@ -1739,6 +1745,7 @@ async function resetAdminPassword(user,button) {
   }catch(error){serviceError(error);}finally{busy(button,false);}
 }
 function renderForcedPasswordChange() {
+  resetVaultSession();
   app.innerHTML=`<main class="password-change-screen"><form class="panel password-change-form" id="forcedPasswordForm"><h1>Alterar senha temporária</h1><p>Antes de continuar, escolha uma senha pessoal de pelo menos 8 caracteres.</p><label>Senha temporária<input name="currentPassword" type="password" autocomplete="current-password" required></label><label>Nova senha<input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="256" required></label><label>Confirme a nova senha<input name="confirmation" type="password" autocomplete="new-password" required></label><button class="btn btn-primary" type="submit">Alterar senha</button><button class="btn btn-soft" type="button" id="forcedLogout">Sair</button></form></main>${footerView()}`;
   bindFooter(app);
   document.querySelector("#forcedLogout").onclick=()=>ApiService.logout().catch(serviceError);
@@ -2136,7 +2143,8 @@ function bindShell() {
     if (canEdit()) openRecordModal();
   });
   document.querySelector("#mobileNewRecord")?.addEventListener("click", () => {
-    if (state.view === "agenda") document.querySelector("[data-agenda-new]")?.click();
+    if (state.view === "vault") document.querySelector("[data-vault-new]")?.click();
+    else if (state.view === "agenda") document.querySelector("[data-agenda-new]")?.click();
     else if (canEdit()) openRecordModal();
   });
   document
@@ -4224,6 +4232,7 @@ function openRecordModal(item = {}) {
 }
 
 function openLogoutModal() {
+  if (state.view === "vault") renderApp();
   showModal(
     `<article class="modal logout-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="logoutConfirmTitle"><button class="modal-close" type="button" aria-label="Fechar">×</button><span class="logout-confirm-icon" aria-hidden="true">${icon("logout")}</span><span class="eyebrow">CONFIRMAR SAÍDA</span><h2 id="logoutConfirmTitle">Deseja realmente sair?</h2><p>Sua sessão será encerrada e será necessário entrar novamente para acessar seus gerenciamentos.</p><div class="modal-actions"><button class="btn btn-soft" id="cancelLogout" type="button">Continuar conectado</button><button class="btn btn-danger" id="confirmLogout" type="button">Sair da conta</button></div></article>`,
   );
@@ -4332,6 +4341,7 @@ function themeButton() {
 }
 function icon(name) {
   const paths = {
+    lock: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>',
     eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
     "eye-off": '<path d="m3 3 18 18M10 5.2A11 11 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3 3.7M6.2 6.2C3.5 8 2 12 2 12s4 7 10 7a11 11 0 0 0 4-.8"/>',
     home: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10.5V20h13v-9.5"/><path d="M9 20v-6h6v6"/>',
@@ -4422,6 +4432,7 @@ ApiService.observeAuth(async (user) => {
   document.querySelector("#onboardingRoot")?.remove();
   cleanupObservers();
   state.user = user;
+  resetVaultSession();
   resetAgendaSession(user?.uid);
   if (!user) {
     state.profile = null;
