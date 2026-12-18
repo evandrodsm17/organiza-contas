@@ -96,8 +96,21 @@ test('vault API is opt-in, isolated even from master, rejects cross-origin, stal
   assert.equal((await call('alice','/api/auth/logout','POST',{})).status,200);
   assert.equal((await call('alice','/api/vault')).status,401);
 });
-test('vault beta is hidden and API disabled by default',async t=>{
+test('vault beta is hidden and API disabled when explicitly off',async t=>{
   const {call}=await setup(t,false);
   assert.equal((await call('alice','/api/profile')).data.vaultBetaEnabled,false);
   assert.equal((await call('alice','/api/vault')).status,404);
+});
+
+test('vault beta follows the runtime environment without an explicit createApp option', async t=>{
+  const previous=process.env.ORGANIZA_VAULT_BETA;
+  t.after(()=>{if(previous===undefined)delete process.env.ORGANIZA_VAULT_BETA;else process.env.ORGANIZA_VAULT_BETA=previous;});
+  process.env.ORGANIZA_VAULT_BETA='1';
+  const enabled=await setup(t,undefined);
+  assert.equal((await enabled.call('alice','/api/profile')).data.vaultBetaEnabled,true);
+  assert.deepEqual((await enabled.call('alice','/api/vault')).data,null);
+  process.env.ORGANIZA_VAULT_BETA='0';
+  const disabled=await setup(t,undefined);
+  assert.equal((await disabled.call('alice','/api/profile')).data.vaultBetaEnabled,false);
+  assert.equal((await disabled.call('alice','/api/vault')).status,404);
 });
