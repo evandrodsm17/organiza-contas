@@ -11,6 +11,28 @@ const button=(label,action,cls='vault-soft')=>{const b=node('button',label,cls);
 const input=(type,value='',max=1024)=>{
   const e=document.createElement('input');e.type=type;e.value=value;e.maxLength=max;e.autocomplete='off';e.spellcheck=false;e.autocapitalize='off';return e;
 };
+// A vault editor is not a site login form. Avoid native form submissions, which
+// can trigger browser password managers; keep validation and keyboard submission.
+function vaultForm(label){
+  const form=node('div',undefined,'vault-form');
+  form.dataset.vaultForm='';
+  form.setAttribute('role','form');form.setAttribute('aria-label',label);
+  return form;
+}
+function bindVaultForm(form,submit,action){
+  submit.type='button';
+  const activate=()=>{
+    if(submit.disabled)return;
+    for(const control of form.querySelectorAll('input,select,textarea'))if(!control.reportValidity())return;
+    return action();
+  };
+  submit.onclick=activate;
+  form.addEventListener('keydown',event=>{
+    if(event.key==='Enter'&&!event.isComposing&&event.target.tagName==='INPUT'&&event.target.type!=='checkbox'){
+      event.preventDefault();activate();
+    }
+  });
+}
 const field=(label,control)=>{const l=node('label',undefined,'vault-field');l.append(node('span',label),control);return l;};
 const empty=(target)=>{for(const el of target.querySelectorAll('input,textarea'))el.value='';target.replaceChildren();};
 const fixedMessage='Não foi possível desbloquear. Confira a senha ou chave de recuperação e a integridade do cofre.';
@@ -21,7 +43,7 @@ export function bindVault(root,uid,toast){
   let listArea=null;
   const active=n=>alive&&epoch===n&&content.isConnected;
   const status=message=>{const target=content.querySelector('[data-vault-status]');if(target)target.textContent=message;};
-  const resetTimer=()=>{clearTimeout(timer);timer=null;if(key||content.querySelector('form,[data-recovery-code]'))timer=setTimeout(()=>lock('Bloqueado por inatividade.'),120000);};
+  const resetTimer=()=>{clearTimeout(timer);timer=null;if(key||content.querySelector('[data-vault-form],[data-recovery-code]'))timer=setTimeout(()=>lock('Bloqueado por inatividade.'),120000);};
   function wipe(){epoch++;clearTimeout(timer);timer=null;key=null;items=[];busy=false;query='';category='';favoriteOnly=false;listArea=null;empty(content);}
   function lock(message='Cofre bloqueado.'){
     if(!alive)return;
@@ -30,12 +52,14 @@ export function bindVault(root,uid,toast){
     // No background fetch or decrypted state after a lock.
   }
   const hide=()=>{if(document.visibilityState==='hidden')lock();};
-  const blur=()=>lock();
+  // Browser chrome (including password-save prompts) may blur the window without
+  // hiding the page. That alone must not discard the current editor.
+  const pageHide=()=>lock();
   const activity=()=>resetTimer();
   document.addEventListener('visibilitychange',hide);
-  window.addEventListener('blur',blur);window.addEventListener('pagehide',blur);
+  window.addEventListener('pagehide',pageHide);
   content.addEventListener('pointerdown',activity);content.addEventListener('keydown',activity);content.addEventListener('input',activity);
-  dispose=()=>{alive=false;wipe();envelope=null;document.removeEventListener('visibilitychange',hide);window.removeEventListener('blur',blur);window.removeEventListener('pagehide',blur);content.removeEventListener('pointerdown',activity);content.removeEventListener('keydown',activity);content.removeEventListener('input',activity);};
+  dispose=()=>{alive=false;wipe();envelope=null;document.removeEventListener('visibilitychange',hide);window.removeEventListener('pagehide',pageHide);content.removeEventListener('pointerdown',activity);content.removeEventListener('keydown',activity);content.removeEventListener('input',activity);};
   function heading(title,subtitle){content.append(node('h3',title),node('p',subtitle,'vault-muted'));}
   function message(){const t=node('p','','vault-status');t.dataset.vaultStatus='';t.setAttribute('role','status');content.append(t);}
   function locked(reason=''){
@@ -53,15 +77,15 @@ export function bindVault(root,uid,toast){
     finally{if(active(n))busy=false;}
   }
   function authForm(mode){
-    const form=node('form',undefined,'vault-form');form.autocomplete='off';
-    const secret=input('password');secret.required=true;secret.autocomplete='off';
+    const form=vaultForm('Acesso ao cofre');
+    const secret=input('password');secret.required=true;secret.autocomplete=mode==='unlock'?'off':'new-password';
     const code=mode==='recover'?input('password','',60):null;
     if(code){code.required=true;form.append(field('Chave de recuperação',code));}
     form.append(field(mode==='unlock'?'Senha mestra':'Nova senha mestra',secret));
-    const confirm=mode==='unlock'?null:input('password');if(confirm){confirm.required=true;form.append(field('Confirme a senha mestra',confirm));}
-    const submit=node('button',mode==='unlock'?'Desbloquear':mode==='create'?'Criar cofre':'Redefinir senha mestra','vault-primary');submit.type='submit';form.append(submit);
-    form.onsubmit=async ev=>{
-      ev.preventDefault();if(busy)return;
+    const confirm=mode==='unlock'?null:input('password');if(confirm){confirm.required=true;confirm.autocomplete='new-password';form.append(field('Confirme a senha mestra',confirm));}
+    const submit=node('button',mode==='unlock'?'Desbloquear':mode==='create'?'Criar cofre':'Redefinir senha mestra','vault-primary');form.append(submit);
+    bindVaultForm(form,submit,async()=>{
+      if(busy)return;
       if(confirm&&secret.value!==confirm.value){status('As senhas não coincidem.');return;}
       const password=secret.value,recovery=code?.value;secret.value='';if(confirm)confirm.value='';if(code)code.value='';
       busy=true;submit.disabled=true;const n=epoch;status('Processando criptografia…');
@@ -80,7 +104,7 @@ export function bindVault(root,uid,toast){
         }
       }catch{if(active(n))status(mode==='create'?'Não foi possível criar. Use uma frase-senha exclusiva de pelo menos 16 caracteres.':fixedMessage);}
       finally{if(active(n)){busy=false;submit.disabled=false;}}
-    };
+    });
     return form;
   }
   function showAuth(mode){
@@ -153,9 +177,9 @@ export function bindVault(root,uid,toast){
   }
   function edit(item){
     empty(content);heading(item?'Detalhes do acesso':'Novo acesso','Os campos são criptografados antes de serem enviados.');
-    const form=node('form',undefined,'vault-form');form.autocomplete='off';
+    const form=vaultForm('Cadastro de credencial');
     const title=input('text',item?.title,120);title.required=true;
-    const username=input('text',item?.username,256),password=input('password',item?.password,2048);password.required=true;
+    const username=input('text',item?.username,256),password=input('password',item?.password,2048);password.required=true;password.autocomplete='new-password';
     const website=input('text',item?.website,512);website.placeholder='https://exemplo.com';
     const notes=node('textarea');notes.maxLength=2000;notes.value=item?.notes||'';notes.autocomplete='off';notes.spellcheck=false;
     const select=node('select');for(const value of CATEGORIES){const o=node('option',value);o.value=value;select.append(o);}select.value=item?.category||'Pessoal';
@@ -164,9 +188,9 @@ export function bindVault(root,uid,toast){
     const length=input('number','24');length.min=16;length.max=64;const symbols=input('checkbox');symbols.checked=true;
     const symbolLabel=node('label',undefined,'vault-check');symbolLabel.append(symbols,node('span','Símbolos'));
     passActions.append(reveal,button('Copiar senha',()=>copySecret(password.value)),field('Tamanho',length),symbolLabel,button('Gerar senha',()=>{try{password.value=generatePassword(Number(length.value),symbols.checked);status('Senha gerada. Salve para guardar.');}catch{status('Escolha de 16 a 64 caracteres.');}}));
-    const save=node('button','Salvar acesso','vault-primary');save.type='submit';
+    const save=node('button','Salvar acesso','vault-primary');
     form.append(field('Nome do acesso',title),field('Usuário ou e-mail',username),field('Senha',password),passActions,field('Site ou aplicativo',website),field('Categoria',select),field('Anotações',notes),save);
-    form.onsubmit=e=>{e.preventDefault();if(busy)return;const next={id:item?.id||crypto.randomUUID(),title:title.value.trim(),username:username.value,password:password.value,website:website.value,notes:notes.value,category:select.value,updatedAt:new Date().toISOString(),favorite:item?.favorite||false};if(!next.title||!next.password){status('Informe o nome e a senha.');return;}save.disabled=true;persist([...items.filter(i=>i.id!==next.id),next]);};
+    bindVaultForm(form,save,()=>{if(busy)return;const next={id:item?.id||crypto.randomUUID(),title:title.value.trim(),username:username.value,password:password.value,website:website.value,notes:notes.value,category:select.value,updatedAt:new Date().toISOString(),favorite:item?.favorite||false};if(!next.title||!next.password){status('Informe o nome e a senha.');return;}save.disabled=true;return persist([...items.filter(i=>i.id!==next.id),next]);});
     content.append(form,button('Voltar',()=>{if(!busy)showList();}),button('Bloquear',()=>lock()));
     if(item){const remove=button('Excluir acesso',()=>{if(busy)return;remove.textContent='Confirmar exclusão';remove.onclick=()=>persist(items.filter(i=>i.id!==item.id));},'vault-danger');content.append(remove);}
     message();resetTimer();
