@@ -67,7 +67,7 @@ O lembrete padrão é um dia antes da data agendada, a partir das 08:00 no fuso 
 
 ### Organiza Senhas (beta experimental)
 
-O módulo está desativado por padrão. Para experimentar **apenas em desenvolvimento, com credenciais fictícias**, use uma base de testes separada e `ORGANIZA_VAULT_BETA=1 npm start` em localhost. Não habilite para usuários reais sem revisão independente de segurança.
+A imagem Docker habilita o módulo beta com `ORGANIZA_VAULT_BETA=1`, sem exigir alteração do Compose já instalado na VPS. Para desabilitá-lo, passe explicitamente `ORGANIZA_VAULT_BETA=0` no ambiente do contêiner. Fora do Docker o módulo continua desativado por padrão; para testar localmente, use uma base separada e `ORGANIZA_VAULT_BETA=1 npm start`. Use somente credenciais fictícias até revisão independente de segurança.
 
 - O cofre é pessoal: a autenticação normal controla o acesso ao envelope, e uma frase-senha mestra independente desbloqueia os dados no navegador. Não há compartilhamento administrativo.
 - Formato v1: Web Crypto, PBKDF2-HMAC-SHA-256 (600 mil iterações, salt aleatório de 16 bytes), chave de dados aleatória de 256 bits e AES-256-GCM com IV de 96 bits aleatório por operação. A autenticação inclui o identificador da conta/cofre, finalidade e revisão dos dados. A API recebe apenas envelope autenticado criptografado (títulos, senha, login, site, notas, categorias, favoritos e datas ficam no payload).
