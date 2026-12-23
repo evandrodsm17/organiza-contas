@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import {cartTotal,addCartItem,normalizeCartItem,cents,gtinCode,liveCartView} from '../assets/js/live-cart.js';
+import {cartTotal,addCartItem,normalizeCartItem,cents,gtinCode,liveCartView,guideCrop,canvasImage} from '../assets/js/live-cart.js';
 import {parseLabelTsv,confirmedPrice,jpegSize,lookupCartProduct,cartLabelRoute} from '../server/cart-label.mjs';
 
 const header='level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext';
@@ -49,6 +49,36 @@ test('cart keeps integer cents, weights, quantities and merges same barcodes onl
  assert.equal(cents('12,49'),1249);assert.equal(cents(''),null);assert.equal(cents('-1'),null);assert.equal(gtinCode('17696006711251'),'');assert.equal(normalizeCartItem({...item,priceCents:null}),null);
  assert.match(liveCartView(),/data-cart-capture/);assert.match(liveCartView(),/data-cart-add-next/);
 });
+test('horizontal guide maps to the same source pixels in landscape and portrait cover previews',()=>{
+ const view={left:12,top:30,width:400,height:200},guide={left:32,top:58,width:360,height:144};
+ assert.deepEqual(guideCrop(1600,800,view,guide),{x:80,y:112,width:1440,height:576});
+ assert.deepEqual(guideCrop(800,1600,view,guide),{x:40,y:656,width:720,height:288});
+ // Wide camera viewed through a narrower preview crops equally on the left and right.
+ assert.deepEqual(guideCrop(2000,800,view,guide),{x:280,y:112,width:1440,height:576});
+ const rotated={left:5,top:20,width:280,height:157.5};
+ const bounds=guideCrop(1080,1920,rotated,{left:19,top:42.05,width:252,height:113.4});
+ assert.ok(bounds.width>=970&&bounds.width<=974);assert.ok(bounds.height>=437&&bounds.height<=440);
+ assert.ok(bounds.x>=0&&bounds.y>=0&&bounds.x+bounds.width<=1080&&bounds.y+bounds.height<=1920);
+ assert.throws(()=>guideCrop(0,0,view,guide),/Aguarde/);
+ assert.throws(()=>guideCrop(1600,800,view,{left:999,top:999,width:10,height:10}),/moldura/);
+ assert.match(liveCartView(),/data-cart-guide/);assert.match(liveCartView(),/data-cart-capture disabled/);
+});
+test('camera canvas draws the selected source region before resizing; photo input keeps the full frame',()=>{
+ const original=globalThis.document,draws=[];
+ globalThis.document={createElement(tag){assert.equal(tag,'canvas');return {getContext(kind){assert.equal(kind,'2d');return {drawImage(...args){draws.push(args);}};}};}};
+ const camera={videoWidth:4000,videoHeight:3000};
+ try{
+  const region={x:420,y:900,width:3200,height:1400};
+  const frame=canvasImage(camera,region);
+  assert.equal(frame.width,2000);assert.equal(frame.height,875);
+  assert.deepEqual(draws[0],[camera,420,900,3200,1400,0,0,2000,875]);
+  const photo={width:1200,height:1800};
+  const full=canvasImage(photo);
+  assert.equal(full.width,1200);assert.equal(full.height,1800);
+  assert.deepEqual(draws[1],[photo,0,0,1200,1800,0,0,1200,1800]);
+  assert.throws(()=>canvasImage(camera,{x:3999,y:0,width:300,height:200}),/recortar/);
+ }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+});
 test('only valid bounded JPEG data accepted; authorization required before OCR',async()=>{
  const oversized=Buffer.from([255,216,255,192,0,11,8,9,0,9,0,3,1,17,0,255,217]);
  assert.throws(()=>jpegSize(oversized),{status:400});
@@ -83,4 +113,18 @@ test('compressed label is never replaced by a wholesale or implausibly merged pr
  const result=await readCartLabel(jpeg);
  assert.ok(result.price===12.49||result.price===null,JSON.stringify(result));
  assert.equal(result.priceUncertain,result.price===null);
+});
+
+test('guided capture of a label preserves its name and retail price in both camera orientations',{skip:!hasTool('tesseract')||!hasTool('convert')},async()=>{
+ const fixture=await readFile(new URL('./fixtures/cart-label.jpg',import.meta.url));
+ const view={left:0,top:0,width:360,height:202.5},guide={left:18,top:28.35,width:324,height:145.8};
+ for(const [w,h] of [[1920,1080],[1080,1920]]){
+  const crop=guideCrop(w,h,view,guide);
+  // The real label is centered in a noisy, much larger camera image.
+  const image=execFileSync('convert',['-size',`${w}x${h}`,'xc:#4b5057','(', 'jpeg:-','-resize',`${Math.floor(crop.width*.94)}x${Math.floor(crop.height*.94)}`,')','-gravity','center','-composite','+gravity','-crop',`${crop.width}x${crop.height}+${crop.x}+${crop.y}`,'+repage','-quality','88','jpeg:-'],{input:fixture,timeout:5000});
+  const result=await readCartLabel(image);
+  assert.match(result.name,/ARROZ TESTE 5KG/i);
+  assert.equal(result.price,12.49,JSON.stringify({w,h,result}));
+  if(hasTool('zbarimg'))assert.equal(result.barcode,'7896006711254');
+ }
 });
