@@ -132,9 +132,9 @@ import { readFileSync } from 'node:fs';
 import { purchaseHome, purchaseNavigation, purchaseSections, bindPurchaseNavigation } from '../assets/js/purchase-navigation.js';
 test('purchase home exposes each feature and hides write-only shortcuts for viewers',()=>{
  const home=purchaseHome(true),nav=purchaseNavigation(true);
- assert.equal(purchaseSections(true).length,7);
+ assert.equal(purchaseSections(true).length,8);
  assert.equal(purchaseSections(false).length,6);
- for(const name of ['importar','listas','produtos','comparador','insights','historico']){
+ for(const name of ['importar','carrinho','listas','produtos','comparador','insights','historico']){
   assert.ok(home.includes('/assets/img/compras/'+name+'.webp'));
   assert.ok(nav.includes('data-oc-go="'+name+'"'));
   const image=readFileSync(new URL('../assets/img/compras/'+name+'.webp',import.meta.url));
@@ -143,6 +143,7 @@ test('purchase home exposes each feature and hides write-only shortcuts for view
   assert.ok(image.length<10000);
  }
  assert.ok(!purchaseHome(false).includes('data-oc-go="importar"'));
+ assert.ok(!purchaseHome(false).includes('data-oc-go="carrinho"'));
  assert.ok(!purchaseNavigation(false).includes('data-oc-go="importar"'));
  assert.equal(typeof bindPurchaseNavigation,'function');
 });
@@ -315,3 +316,4 @@ test('redirect rejection does not expose the fiscal payload',async()=>{
  assert.match(checked.label,/unknown\.aspx/);assert.ok(!checked.label.includes(key));
  await assert.rejects(lookupBahia(original,async()=>new Response('',{status:302,headers:{location:path+'?p='+payload}}),{allowHttp:true}),e=>e.status===422&&e.message.includes('unknown.aspx')&&!e.message.includes(key));
 });
+
