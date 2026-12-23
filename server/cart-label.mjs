@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fail } from './domain.mjs';
 import { normalizeGtin, buildCatalog } from './product-catalog.mjs';
 const run=promisify(execFile);
+const imageLimits=['-limit','thread','1','-limit','memory','64MiB','-limit','map','128MiB','-limit','disk','0','-limit','time','4'];
 const normalized=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 export const MAX_LABEL_BYTES=2*1024*1024;
 let processing=0;
@@ -152,13 +153,12 @@ async function verifyPrice(file,dir,bounds,candidate,options){
   if(right<=left||bottom<=top||right-left<8||bottom-top<8)return null;
   const geometry=`${right-left}x${bottom-top}+${left}+${top}`;
   const cropped=join(dir,'price.png'),binary=join(dir,'price-binary.png');
-  const limits=['-limit','thread','1','-limit','memory','64MiB','-limit','map','128MiB','-limit','disk','0','-limit','time','4'];
   // The JPEG is validated and is stored in a private per-request folder.
   // Use explicit formats and bounded output, and never invoke a shell.
   try{
     const focusOptions={...options,timeout:4000};
-    await run('convert',[...limits,'JPEG:'+file,'-crop',geometry,'+repage','-colorspace','gray','-contrast-stretch','1%x1%','-resize','600x400','-bordercolor','white','-border','20','PNG:'+cropped],focusOptions);
-    await run('convert',[...limits,'PNG:'+cropped,'-threshold','55%','PNG:'+binary],focusOptions);
+    await run('convert',[...imageLimits,'JPEG:'+file,'-crop',geometry,'+repage','-colorspace','gray','-contrast-stretch','1%x1%','-resize','600x400','-bordercolor','white','-border','20','PNG:'+cropped],focusOptions);
+    await run('convert',[...imageLimits,'PNG:'+cropped,'-threshold','55%','PNG:'+binary],focusOptions);
     const passes=await Promise.allSettled([cropped,binary].map(image=>run('tesseract',[image,'stdout','-l','eng','--psm','7','tsv'],focusOptions)));
     if(passes.some(pass=>pass.status!=='fulfilled'))return null;
     return confirmedPrice(candidate,...passes.map(pass=>focusedPrice(pass.value.stdout)));
@@ -183,7 +183,25 @@ export async function readCartLabel(data){
       run('zbarimg',['--quiet','--raw',file],options)
     ]);
     const analysis=analyzeLabelTsv(ocr.status==='fulfilled'?ocr.value.stdout:'');
-    const {result,candidate,priceSource}=analysis;
+    let {result,candidate,priceSource}=analysis;
+    // A dark shelf surrounding a bright label can make sparse page OCR
+    // overlook the whole text region. Try a high-contrast copy only when
+    // neither name nor price location could be found, preserving geometry.
+    // Do not use the fallback to override an existing or ambiguous price,
+    // and require an explicit retail marker before suggesting its value.
+    if(ocr.status==='fulfilled'&&!result.name&&!candidate){
+      try{
+        const threshold=join(dir,'label-contrast.png'),fallbackOptions={...options,timeout:4000};
+        await run('convert',[...imageLimits,'JPEG:'+file,'-colorspace','gray','-contrast-stretch','1%x1%','-threshold','60%','PNG:'+threshold],fallbackOptions);
+        const fallback=analyzeLabelTsv((await run('tesseract',[threshold,'stdout','-l','por+eng','--psm','11','tsv'],fallbackOptions)).stdout);
+        if(fallback.result.name){
+          result.name=fallback.result.name;result.hasWholesale||=fallback.result.hasWholesale;
+          if(!result.barcode)result.barcode=fallback.result.barcode;
+          else if(fallback.result.barcode&&fallback.result.barcode!==result.barcode)result.barcode='';
+          if(fallback.priceSource==='varejo'){candidate=fallback.candidate;priceSource='varejo';}
+        }
+      }catch{/* Retain the original reading; no speculative price. */}
+    }
     if(candidate){
       const price=await verifyPrice(file,dir,bounds,candidate,options);
       if(price!==null){result.price=price;result.priceSource=priceSource;}

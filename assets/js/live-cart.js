@@ -33,7 +33,7 @@ export function addCartItem(items,next){
   return items.map((i,k)=>k===index?{...i,quantity}:i);
 }
 export function liveCartView(){
-  return '<section data-oc-page="carrinho" class="occart" hidden><div class="occart-summary"><div><small>Total estimado do carrinho</small><strong data-cart-total>R$ 0,00</strong><span data-cart-count>0 produtos</span></div><label>Orçamento (opcional)<input data-cart-budget type="number" min="0" max="100000" step="0.01" inputmode="decimal" placeholder="R$ 0,00"><span data-cart-balance></span></label></div><section class="ocp-panel occart-add"><header><span class="ocp-section-icon">🛒</span><div><h3>Adicionar produto</h3><p>Enquadre a etiqueta inteira, incluindo a descrição, o varejo e o código.</p></div></header><div class="occart-scan-actions"><button type="button" class="ocp-button ocp-button-primary" data-cart-camera>Escanear etiqueta</button><label class="ocp-button ocp-button-secondary occart-file">Ler foto da etiqueta<input data-cart-photo type="file" accept="image/*" capture="environment"></label></div><div class="occart-camera" data-cart-preview hidden><div class="occart-video"><video playsinline muted></video><span aria-hidden="true"></span></div><div class="occart-scan-actions"><button type="button" class="ocp-button ocp-button-primary" data-cart-capture>Capturar etiqueta</button><button type="button" class="ocp-button ocp-button-secondary" data-cart-torch hidden>Lanterna</button><button type="button" class="ocp-button ocp-button-secondary" data-cart-close-camera>Fechar</button></div></div><p data-cart-reading role="status" aria-live="polite" class="occart-reading"></p><form data-cart-form autocomplete="off"><div class="occart-code"><label>Código de barras (opcional)<input name="barcode" inputmode="numeric" maxlength="14" placeholder="Escaneie ou digite"></label><button type="button" data-cart-lookup class="ocp-button ocp-button-secondary">Buscar produto</button></div><label>Descrição<input name="name" required maxlength="180" placeholder="Nome do produto"></label><div class="occart-fields"><label>Preço unitário de varejo (R$)<input name="price" type="number" min="0" max="100000" step="0.01" inputmode="decimal" required placeholder="0,00"></label><label>Quantidade<input name="quantity" type="number" min="0.001" max="10000" step="0.001" inputmode="decimal" required value="1"></label><label>Unidade<select name="unit">'+units.map(u=>'<option>'+u+'</option>').join('')+'</select></label></div><small data-cart-source class="occart-source">Confira o preço de varejo da etiqueta.</small><div class="occart-scan-actions"><button class="ocp-button ocp-button-primary" type="submit">Adicionar ao carrinho</button><button class="ocp-button ocp-button-secondary" type="button" data-cart-add-next>Adicionar e escanear próximo</button></div></form></section><section class="ocp-panel occart-items"><header><div><h3>Itens no carrinho</h3><p>Ajuste quantidades e valores a qualquer momento.</p></div><button type="button" data-cart-clear class="ocp-button ocp-button-secondary">Esvaziar</button></header><div data-cart-items></div><p class="occart-foot">Estimativa: confirme o valor no caixa. Nenhuma despesa ou nota é registrada automaticamente. O carrinho fica salvo neste dispositivo.</p></section></section>';
+  return '<section data-oc-page="carrinho" class="occart" hidden><div class="occart-summary"><div><small>Total estimado do carrinho</small><strong data-cart-total>R$ 0,00</strong><span data-cart-count>0 produtos</span></div><label>Orçamento (opcional)<input data-cart-budget type="number" min="0" max="100000" step="0.01" inputmode="decimal" placeholder="R$ 0,00"><span data-cart-balance></span></label></div><section class="ocp-panel occart-add"><header><span class="ocp-section-icon">🛒</span><div><h3>Adicionar produto</h3><p>Enquadre a etiqueta inteira, incluindo a descrição, o varejo e o código.</p></div></header><div class="occart-scan-actions"><button type="button" class="ocp-button ocp-button-primary" data-cart-camera>Escanear etiqueta</button><label class="ocp-button ocp-button-secondary occart-file">Ler foto da etiqueta<input data-cart-photo type="file" accept="image/*" capture="environment"></label></div><div class="occart-camera" data-cart-preview hidden><p class="occart-guide-hint">Mantenha a etiqueta inteira dentro da moldura, com a descrição, o preço e o código de barras nítidos.</p><div class="occart-video"><video playsinline muted aria-label="Imagem da câmera"></video><div class="occart-guide" data-cart-guide aria-hidden="true"><i></i><i></i><i></i><i></i></div></div><p class="occart-guide-note">Somente a área da moldura será lida. Você pode usar o celular em pé ou deitado.</p><div class="occart-scan-actions occart-camera-actions"><button type="button" class="ocp-button ocp-button-primary" data-cart-capture disabled>Capturar etiqueta</button><button type="button" class="ocp-button ocp-button-secondary" data-cart-torch hidden>Lanterna</button><button type="button" class="ocp-button ocp-button-secondary" data-cart-close-camera>Fechar</button></div></div><p data-cart-reading role="status" aria-live="polite" class="occart-reading"></p><form data-cart-form autocomplete="off"><div class="occart-code"><label>Código de barras (opcional)<input name="barcode" inputmode="numeric" maxlength="14" placeholder="Escaneie ou digite"></label><button type="button" data-cart-lookup class="ocp-button ocp-button-secondary">Buscar produto</button></div><label>Descrição<input name="name" required maxlength="180" placeholder="Nome do produto"></label><div class="occart-fields"><label>Preço unitário de varejo (R$)<input name="price" type="number" min="0" max="100000" step="0.01" inputmode="decimal" required placeholder="0,00"></label><label>Quantidade<input name="quantity" type="number" min="0.001" max="10000" step="0.001" inputmode="decimal" required value="1"></label><label>Unidade<select name="unit">'+units.map(u=>'<option>'+u+'</option>').join('')+'</select></label></div><small data-cart-source class="occart-source">Confira o preço de varejo da etiqueta.</small><div class="occart-scan-actions"><button class="ocp-button ocp-button-primary" type="submit">Adicionar ao carrinho</button><button class="ocp-button ocp-button-secondary" type="button" data-cart-add-next>Adicionar e escanear próximo</button></div></form></section><section class="ocp-panel occart-items"><header><div><h3>Itens no carrinho</h3><p>Ajuste quantidades e valores a qualquer momento.</p></div><button type="button" data-cart-clear class="ocp-button ocp-button-secondary">Esvaziar</button></header><div data-cart-items></div><p class="occart-foot">Estimativa: confirme o valor no caixa. Nenhuma despesa ou nota é registrada automaticamente. O carrinho fica salvo neste dispositivo.</p></section></section>';
 }
 function storageKey(mid){const uid=ApiService.currentUserId?.();return uid?'organiza-live-cart:'+encodeURIComponent(uid)+':'+encodeURIComponent(mid):null;}
 function readDraft(key){
@@ -45,13 +45,30 @@ async function request(mid,path,options={}){
   const response=await fetch('/api/managements/'+encodeURIComponent(mid)+'/purchases/'+path,{...options,credentials:'same-origin',headers:{'X-Organiza-Request':'1',...(options.headers||{})}});
   const result=await response.json();if(!response.ok)throw Error(result.error||'Não foi possível consultar.');return result;
 }
-function canvasImage(source){
+// Map the visible guide back to source pixels for a centered, object-fit:cover
+// video. Recompute at capture time because rotation can change either size.
+export function guideCrop(sourceWidth,sourceHeight,view,guide){
+  if(![sourceWidth,sourceHeight,view?.left,view?.top,view?.width,view?.height,guide?.left,guide?.top,guide?.width,guide?.height].every(Number.isFinite)||sourceWidth<=0||sourceHeight<=0||view.width<=0||view.height<=0||guide.width<=0||guide.height<=0)throw Error('Aguarde a imagem da câmera ficar pronta.');
+  const scale=Math.max(view.width/sourceWidth,view.height/sourceHeight);
+  const imageLeft=view.left+(view.width-sourceWidth*scale)/2,imageTop=view.top+(view.height-sourceHeight*scale)/2;
+  const left=Math.max(view.left,guide.left),top=Math.max(view.top,guide.top),right=Math.min(view.left+view.width,guide.left+guide.width),bottom=Math.min(view.top+view.height,guide.top+guide.height);
+  if(right<=left||bottom<=top)throw Error('A moldura da etiqueta não está disponível.');
+  const clamp=(n,max)=>Math.max(0,Math.min(max,n));
+  const x=clamp(Math.floor((left-imageLeft)/scale),sourceWidth),y=clamp(Math.floor((top-imageTop)/scale),sourceHeight);
+  const x2=clamp(Math.ceil((right-imageLeft)/scale),sourceWidth),y2=clamp(Math.ceil((bottom-imageTop)/scale),sourceHeight);
+  if(x2<=x||y2<=y)throw Error('A moldura da etiqueta não está disponível.');
+  return {x,y,width:x2-x,height:y2-y};
+}
+export function canvasImage(source,region=null){
   const width=source.videoWidth||source.naturalWidth||source.width,height=source.videoHeight||source.naturalHeight||source.height;
   if(!width||!height)throw Error('A imagem ainda não está pronta.');
   if(width*height>80_000_000)throw Error('Imagem muito grande.');
-  const ratio=Math.min(1,2000/Math.max(width,height)),canvas=document.createElement('canvas');
-  canvas.width=Math.max(1,Math.round(width*ratio));canvas.height=Math.max(1,Math.round(height*ratio));
-  canvas.getContext('2d').drawImage(source,0,0,canvas.width,canvas.height);
+  const crop=region||{x:0,y:0,width,height};
+  if(![crop.x,crop.y,crop.width,crop.height].every(Number.isFinite)||crop.x<0||crop.y<0||crop.width<=0||crop.height<=0||crop.x+crop.width>width||crop.y+crop.height>height)throw Error('Não foi possível recortar a etiqueta.');
+  // Crop BEFORE scaling so the label keeps all the original camera pixels.
+  const ratio=Math.min(1,2000/Math.max(crop.width,crop.height)),canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(crop.width*ratio));canvas.height=Math.max(1,Math.round(crop.height*ratio));
+  canvas.getContext('2d').drawImage(source,crop.x,crop.y,crop.width,crop.height,0,0,canvas.width,canvas.height);
   return canvas;
 }
 async function photoCanvas(file){
@@ -72,7 +89,7 @@ async function nativeBarcode(canvas){
 }
 export function bindLiveCart(root,mid,hideAmounts=false){
   const section=root.querySelector('[data-oc-page="carrinho"]');if(!section)return {stop(){}};
-  const q=s=>section.querySelector(s),form=q('[data-cart-form]'),controls=form.elements,video=q('video'),preview=q('[data-cart-preview]'),torch=q('[data-cart-torch]'),readStatus=q('[data-cart-reading]'),sourceLabel=q('[data-cart-source]'),list=q('[data-cart-items]'),budgetInput=q('[data-cart-budget]');
+  const q=s=>section.querySelector(s),form=q('[data-cart-form]'),controls=form.elements,video=q('video'),preview=q('[data-cart-preview]'),guide=q('[data-cart-guide]'),capture=q('[data-cart-capture]'),torch=q('[data-cart-torch]'),readStatus=q('[data-cart-reading]'),sourceLabel=q('[data-cart-source]'),list=q('[data-cart-items]'),budgetInput=q('[data-cart-budget]');
   const key=storageKey(mid);let {items,budget}=readDraft(key),stream=null,epoch=0,controller=null,busy=false,source='manual',observer=null,visibleHandler=null,pageHandler=null,flash=false;
   const display=n=>hideAmounts?'••••':money(n);
   const active=()=>section.isConnected&&!section.hidden&&!document.hidden;
@@ -92,12 +109,15 @@ export function bindLiveCart(root,mid,hideAmounts=false){
   }
   function resetForm(){form.reset();controls.quantity.value='1';controls.unit.value='UN';source='manual';sourceLabel.textContent='Confira o preço de varejo da etiqueta.';status('');}
   function stopCamera(){
+    capture.disabled=true;
     if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;preview.hidden=true;torch.hidden=true;flash=false;torch.textContent='Lanterna';
     if(observer)observer.disconnect();observer=null;
     if(visibleHandler)document.removeEventListener('visibilitychange',visibleHandler);if(pageHandler)window.removeEventListener('pagehide',pageHandler);visibleHandler=pageHandler=null;
   }
   function stop(){epoch++;controller?.abort();controller=null;busy=false;stopCamera();setBusy(false);}
   function setBusy(value){busy=value;q('[data-cart-camera]').disabled=value;q('[data-cart-photo]').disabled=value;q('[data-cart-lookup]').disabled=value;q('[data-cart-add-next]').disabled=value;form.querySelector('button[type=submit]').disabled=value;for(const control of form.querySelectorAll('input,select'))control.disabled=value;}
+  function updateCapture(){capture.disabled=!(stream&&active()&&video.readyState>=2&&video.videoWidth&&video.videoHeight);}
+  video.addEventListener('loadeddata',updateCapture);video.addEventListener('playing',updateCapture);video.addEventListener('resize',updateCapture);video.addEventListener('emptied',updateCapture);
   async function startCamera(){
     if(busy||!active())return;stopCamera();const token=++epoch;status('Abrindo a câmera…');
     if(!navigator.mediaDevices?.getUserMedia){status('Câmera indisponível. Use "Ler foto da etiqueta" ou digite os dados.');return;}
@@ -111,7 +131,7 @@ export function bindLiveCart(root,mid,hideAmounts=false){
       if(Array.isArray(caps.focusMode)&&caps.focusMode.includes('continuous'))track.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{});
       document.addEventListener('visibilitychange',visibleHandler=()=>{if(document.hidden)stop();});window.addEventListener('pagehide',pageHandler=stop);
       observer=new MutationObserver(()=>{if(!active())stop();});observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden']});
-      status('Aproxime até o texto e o código ficarem nítidos.');
+      updateCapture();status('Enquadre toda a etiqueta na moldura e aguarde o foco.');
     }catch{if(token===epoch){stopCamera();status('Não foi possível abrir a câmera. Use uma foto ou digite os dados.');}}
   }
   async function lookup(code,signal,fill=true){
@@ -157,7 +177,7 @@ export function bindLiveCart(root,mid,hideAmounts=false){
   q('[data-cart-camera]').onclick=startCamera;
   q('[data-cart-close-camera]').onclick=()=>{stop();status('Câmera fechada.');};
   torch.onclick=async()=>{try{const track=stream?.getVideoTracks()[0];if(!track)return;await track.applyConstraints({advanced:[{torch:!flash}]});flash=!flash;torch.textContent=flash?'Desligar lanterna':'Lanterna';}catch{status('Lanterna indisponível neste dispositivo.');}};
-  q('[data-cart-capture]').onclick=()=>{try{processCanvas(canvasImage(video));}catch(e){status(e.message);}};
+  capture.onclick=()=>{try{if(!stream||video.readyState<2)throw Error('Aguarde a imagem da câmera ficar pronta.');const region=guideCrop(video.videoWidth,video.videoHeight,video.getBoundingClientRect(),guide.getBoundingClientRect());processCanvas(canvasImage(video,region));}catch(e){status(e.message);}};
   q('[data-cart-photo]').onchange=async e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;const token=++epoch;stopCamera();try{const canvas=await photoCanvas(file);if(epoch===token&&active())await processCanvas(canvas);}catch(err){if(epoch===token&&active())status(err.message||'Não foi possível abrir a foto.');}};
   q('[data-cart-lookup]').onclick=async()=>{if(busy)return;const code=controls.barcode.value.trim();if(!code){status('Informe o código de barras.');return;}const token=++epoch;controller=new AbortController();setBusy(true);try{const p=await lookup(code,controller.signal,false);if(epoch!==token||!active())return;if(!p){status('Produto ainda não consta no seu histórico. Leia a etiqueta ou digite a descrição e o preço.');return;}controls.name.value=p.name;controls.unit.value=units.includes(p.unit)?p.unit:'UN';controls.price.value=p.price.toFixed(2);source='historico';sourceLabel.textContent='Preço histórico: '+p.store+' · '+p.date.split('-').reverse().join('/')+'. Confira o preço atual.';status('Produto encontrado no seu histórico.');}catch(e){if(epoch===token&&active())status(e.message);}finally{if(epoch===token){controller=null;setBusy(false);}}};
   controls.price.addEventListener('input',()=>{source='manual';sourceLabel.textContent=sourceText(source);});
