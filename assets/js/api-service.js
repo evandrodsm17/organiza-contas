@@ -43,6 +43,7 @@ const recordsPath = (mid, kind, id) => `${managementPath(mid)}/${kind}${id ? `/$
 
 export const ApiService = {
   isConfigured: () => true,
+  currentUserId: () => currentUid,
   observeAuth(callback) {
     authCallback = callback;
     let stopped = false, timer;

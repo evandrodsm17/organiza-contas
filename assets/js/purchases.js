@@ -1,3 +1,4 @@
+import { liveCartView, bindLiveCart } from './live-cart.js';
 import { parseReceiptText } from './receipt-danfe.js';
 import { scannerView, bindReceiptScanner, scanReceiptPhoto } from './receipt-scanner.js';
 import { inspectBahiaQr, BA_KEY_PORTAL } from './nfce-qr.js';
@@ -37,7 +38,7 @@ export function bindPurchases(mid,editable,hideAmounts=false,notify=()=>{}){
  if(!mid){root.textContent='Selecione um gerenciamento para acessar suas compras.';return;}
  let items=[],source='manual',saved=[],scanner=null;
  const price=n=>hideAmounts?'••••':money(n);
- root.innerHTML=`${purchaseNavigation(editable)}<p role="status" class="ocp-status"></p>${purchaseHome(editable)}<div data-oc-page="insights" hidden>${insightsView()}</div><div data-oc-page="listas comparador" hidden>${shoppingListsView()}</div>
+ root.innerHTML=`${purchaseNavigation(editable)}<p role="status" class="ocp-status"></p>${purchaseHome(editable)}${editable?liveCartView():''}<div data-oc-page="insights" hidden>${insightsView()}</div><div data-oc-page="listas comparador" hidden>${shoppingListsView()}</div>
  ${editable?`<details class="ocp-panel ocp-new" data-oc-page="importar" hidden><summary class="ocp-new-head"><span class="ocp-section-icon">${ocIcon('receipt')}</span><span class="ocp-heading"><strong>Nova compra</strong><small>Importe uma nota fiscal ou adicione seus produtos manualmente.</small></span><span class="ocp-expand">${ocIcon('chevron')}</span></summary>
 <form class="ocp-form">
 <section class="ocp-step ocp-import"><div class="ocp-step-head"><span class="ocp-step-number">01</span><div><h3>Importar nota fiscal</h3><p>Escolha a forma mais prática de registrar sua compra.</p></div><span class="ocp-optional">Opcional</span></div>
@@ -52,7 +53,8 @@ export function bindPurchases(mid,editable,hideAmounts=false,notify=()=>{}){
  bindCatalog(mid,editable,hideAmounts);
  bindInsights(mid,hideAmounts);
  const form=root.querySelector('.ocp-form');
- const navigation=bindPurchaseNavigation(root,editable,(id,previous)=>{if(previous==='importar'&&id!=='importar')stop();});
+ const cart=bindLiveCart(root,mid,hideAmounts);
+ const navigation=bindPurchaseNavigation(root,editable,(id,previous)=>{if(previous==='importar'&&id!=='importar')stop();if(previous==='carrinho'&&id!=='carrinho')cart.stop();});
  function stop(){scanner?.stop();}
  function add(i={}){const row=document.createElement('div');row.className='ocp-item';row.innerHTML=`<label>Produto<input data-name required maxlength="180" value="${esc(i.name)}"></label><label>Qtd.<input data-qty type="number" min="0.000001" step="any" required value="${esc(i.quantity??1)}"></label><label>Un.<input data-unit maxlength="12" value="${esc(i.unit||'UN')}"></label><label>Preço unitário<input data-price type="number" min="0" step="any" required value="${esc(i.unitPrice??'')}"></label><label>Desconto<input data-discount type="number" min="0" step="0.01" value="${esc(i.discount??0)}"></label><div class="ocp-row-total"><small>Total</small><strong data-row-total>—</strong></div><button type="button" class="ocp-remove" aria-label="Remover produto" title="Remover produto">${ocIcon('trash')}</button><details class="occ-item-gtin"><summary>${ocIcon('scan')} Código de barras (opcional)</summary><label>GTIN / EAN<input data-gtin inputmode="numeric" maxlength="14" pattern="[0-9]{8}|[0-9]{12}|[0-9]{13}|[0-9]{14}" placeholder="Código da embalagem" value="${esc(/^\d{8,14}$/.test(i.gtin||'')?i.gtin:'')}"></label></details>`;row.dataset.code=i.code||'';row.dataset.gtin=i.gtin||'';row.querySelector('button').onclick=()=>{row.remove();updateSummary();};root.querySelector('.ocp-items').append(row);updateSummary();}
  function updateSummary(){
@@ -124,3 +126,4 @@ export function bindPurchases(mid,editable,hideAmounts=false,notify=()=>{}){
  }
  load();
 }
+

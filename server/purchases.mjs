@@ -1,3 +1,4 @@
+import { cartLabelRoute } from './cart-label.mjs';
 import { insightsRoute } from './consumption-insights.mjs';
 import { initCatalog, catalogRoute } from './product-catalog.mjs';
 import { initShoppingLists, shoppingListsRoute } from './shopping-lists.mjs';
@@ -42,6 +43,7 @@ export function validatePurchase(input) {
 }
 export async function purchasesRoute({store,mid,user,method,parts,req,res,body,json,access}) {
   const db=store.db;
+  if(parts.length===5&&['cart-label','cart-product'].includes(parts[4]))return cartLabelRoute({store,mid,user,method,parts,req,res,body,json,access});
   if(parts.length===5 && parts[4]==='insights' && method==='GET'){access(mid,user,'viewer');return insightsRoute({store,mid,req,res,json});}
   if(parts[4]==='products') return catalogRoute({store,mid,user,method,parts,req,res,body,json,access});
   if(parts[4]==='lists') return shoppingListsRoute({store,mid,user,method,parts,req,res,body,json,access});
