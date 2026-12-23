@@ -122,7 +122,7 @@ export function bindLiveCart(root,mid,hideAmounts=false){
   }
   async function processCanvas(canvas){
     if(busy||!active())return;
-    stopCamera();const token=++epoch;controller=new AbortController();const signal=controller.signal;setBusy(true);resetForm();status('Lendo o código e os valores da etiqueta…');
+    stopCamera();const token=++epoch;controller=new AbortController();const signal=controller.signal;setBusy(true);resetForm();status('Lendo o código e conferindo o preço da etiqueta…');
     let code='';
     try{
       code=await nativeBarcode(canvas);if(token!==epoch||!active())return;if(code)controls.barcode.value=code;
@@ -138,11 +138,12 @@ export function bindLiveCart(root,mid,hideAmounts=false){
       if(code){try{historical=await lookup(code,signal,false);}catch{}if(token!==epoch||!active())return;}
       if(historical){
         if(!controls.name.value)controls.name.value=historical.name;
-        if(result.price===null){controls.price.value=historical.price.toFixed(2);source='historico';}
+        if(result.price===null&&!result.priceUncertain){controls.price.value=historical.price.toFixed(2);source='historico';}
         if(units.includes(historical.unit))controls.unit.value=historical.unit;
       }
       sourceLabel.textContent=source==='historico'&&historical?'Preço histórico: '+historical.store+' · '+historical.date.split('-').reverse().join('/')+'. Confira o preço atual.':sourceText(source);
-      status(result.price===null?(result.hasWholesale?'Varejo não identificado. Digite o preço atual de varejo.':'Confira ou informe o preço da etiqueta.'):'Etiqueta lida. Confira descrição, preço e quantidade.');
+      if(result.priceUncertain)sourceLabel.textContent='Preço não confirmado pela leitura. Informe o valor atual da etiqueta.';
+      status(result.priceUncertain?'Não consegui validar o preço de varejo. Confira a etiqueta e digite o valor ou tente outra foto.':result.price===null?(result.hasWholesale?'Varejo não identificado. Digite o preço atual de varejo.':'Confira ou informe o preço da etiqueta.'):'Etiqueta lida. Confira descrição, preço e quantidade.');
     }catch(error){
       if(token===epoch&&active()){status(error.message||'Leitura indisponível. Preencha manualmente.');if(code)try{const product=await lookup(code,signal,false);if(product&&token===epoch&&active()){controls.name.value=product.name;controls.price.value=product.price.toFixed(2);source='historico';sourceLabel.textContent=sourceText(source);}}catch{}}
     }finally{if(token===epoch){controller=null;setBusy(false);}}

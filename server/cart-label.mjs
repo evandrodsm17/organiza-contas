@@ -33,7 +33,9 @@ export function jpegSize(data) {
   fail(400,'Foto JPEG inválida.');
 }
 
-export function parseLabelTsv(tsv){
+// OCR confidence is not a guarantee. Keep coordinates and the raw token for
+// a second, independent reading of the actual price instead of "fixing" digits.
+function parseWords(tsv){
   const groups=new Map();
   for(const row of String(tsv||'').split(/\r?\n/).slice(1)){
     const c=row.split('\t');if(c[0]!=='5'||c.length<12)continue;
@@ -41,29 +43,54 @@ export function parseLabelTsv(tsv){
     if(!text||![left,top,width,height].every(Number.isFinite)||width<=0||height<=0)continue;
     const key=c.slice(1,5).join(':');
     if(!groups.has(key))groups.set(key,[]);
-    groups.get(key).push({text,left,top,width,height});
+    groups.get(key).push({text,left,top,width,height,confidence:Math.max(0,Number(c[10])||0)});
   }
-  const lines=[...groups.values()].map(words=>{
+  return [...groups.values()].map(words=>{
     words.sort((a,b)=>a.left-b.left);
     const text=words.map(w=>w.text).join(' '),left=Math.min(...words.map(w=>w.left)),top=Math.min(...words.map(w=>w.top)),right=Math.max(...words.map(w=>w.left+w.width)),bottom=Math.max(...words.map(w=>w.top+w.height));
     return {text,words,left,top,right,bottom,x:(left+right)/2,y:(top+bottom)/2,height:bottom-top};
   });
+}
+const currencyPrefix=/^(?:R\$|Rs|\$)\s*/i;
+function priceValue(raw){
+  const w=raw.replace(currencyPrefix,'');
+  // Decimal comma or a single decimal point misread by OCR. Never infer
+  // cents from an integer or a barcode, nor delete a leading numeric digit.
+  if(!/^(?:\d{1,5}(?:\.\d{3})*,\d{2}|\d{1,5}\.\d{2})$/.test(w))return null;
+  const value=Number(w.includes(',')?w.replace(/\./g,'').replace(',','.'):w);
+  return value>0&&value<=100000?value:null;
+}
+function anchorKind(text){
+  const t=normalized(text).replace(/[^a-z]/g,'');
+  if(t==='varejo')return 'retail';
+  // Common OCR substitution: "Alacado" and "Atacaclo". A damaged
+  // wholesale marker must not cause the wholesale price to become retail.
+  if(/^(?:atacado|alacado|atacaclo|atacadc|atacaco)$/.test(t))return 'wholesale';
+  return '';
+}
+function analyzeLabelTsv(tsv){
+  const lines=parseWords(tsv),words=lines.flatMap(l=>l.words);
   const anchors=[];
   for(const line of lines)for(const word of line.words){
-    const t=normalized(word.text);
-    if(/\b(varejo|atacado)\b/.test(t))anchors.push({kind:t.includes('varejo')?'retail':'wholesale',x:word.left+word.width/2,y:word.top+word.height/2,height:word.height});
+    const kind=anchorKind(word.text);
+    if(kind)anchors.push({kind,x:word.left+word.width/2,y:word.top+word.height/2,height:word.height});
   }
   const prices=[];
   for(const l of lines){
     if(/\b(fd\s*c\s*\/|fardo\s*c\s*\/|cx\s*c\s*\/|leve\s*\+|pague)\b/i.test(normalized(l.text)))continue;
     for(const word of l.words){
-      const w=word.text.replace(/^[Rr][\$s]\s*/,'').replace(/^[\$]/,'');
-      if(!/^\d{1,5}(?:\.\d{3})*,\d{2}$/.test(w))continue;
-      const value=Number(w.replace(/\./g,'').replace(',','.'));
-      if(!(value>0&&value<=100000))continue;
-      // Reject package quantities, measurements and explicit pack totals.
+      const value=priceValue(word.text);
+      // Even a malformed currency/price token can locate the crop, but it
+      // must never itself populate the field (e.g. OCR yields '"812,49').
+      if(value===null&&!/^\W*\d{1,5}(?:\.\d{3})*[, .]\d{2}$/.test(word.text))continue;
       if(/\b(?:fd|fardo|cx|caixa|kit|quantidade|qtd)\b/i.test(normalized(l.text)))continue;
-      const price={value,x:word.left+word.width/2,y:word.top+word.height/2,height:word.height,currency:/\bR[\$s]/i.test(l.text)};
+      let left=word.left,top=word.top,right=word.left+word.width,bottom=word.top+word.height;
+      // Capture a separate currency symbol as well; Tesseract can put it
+      // in another line/block despite its visual proximity to the number.
+      const token=words.filter(w=>w!==word&&/^(?:R\$|Rs|\$|8s)$/i.test(w.text)&&w.left+w.width<=left&&left-w.left<word.height*2.0&&Math.abs(w.top+w.height/2-(word.top+word.height/2))<word.height*.45)
+        .sort((a,b)=>b.left-a.left)[0];
+      if(token){left=token.left;top=Math.min(top,token.top);bottom=Math.max(bottom,token.top+token.height);}
+      const price={value,x:word.left+word.width/2,y:word.top+word.height/2,height:word.height,confidence:word.confidence,left,top,right,bottom};
       prices.push(price);
     }
   }
@@ -76,22 +103,70 @@ export function parseLabelTsv(tsv){
   const wholesale=anchors.filter(a=>a.kind==='wholesale');
   let candidate=null,priceSource='';
   if(retail.length){
-    const ranked=retail.flatMap(a=>prices.filter(p=>associated(p,a)).map(p=>({p,score:distance(a,p)}))).sort((a,b)=>a.score-b.score);
-    if(ranked.length){candidate=ranked[0].p;priceSource='varejo';}
+    const ranked=retail.flatMap(a=>prices.filter(p=>associated(p,a)&&p.y<=a.y+Math.max(a.height,p.height)*4&&Math.abs(a.x-p.x)<=Math.max(a.height,p.height)*5).map(p=>({p,score:distance(a,p)}))).sort((a,b)=>a.score-b.score);
+    if(ranked.length){
+      const first=ranked[0],second=ranked.find(item=>item.p!==first.p);
+      // Nearby competing prices within the same retail area are ambiguous.
+      if(!second||second.p.value===first.p.value||second.score-first.score>Math.max(first.p.height,second.p.height)*.5){candidate=first.p;priceSource='varejo';}
+    }
   }else if(!wholesale.length){
-    const unique=[...new Set(prices.map(p=>p.value))];
-    if(unique.length===1){candidate=prices.find(p=>p.value===unique[0]);priceSource='etiqueta';}
+    if(prices.length===1){candidate=prices[0];priceSource='etiqueta';}
   }
   // Prefer a substantial product-name line above the price markers, not the barcode or promotion text.
   const anchorTop=anchors.length?Math.min(...anchors.map(a=>a.y)):Infinity;
   const description=lines.filter(l=>l.y<anchorTop&&l.text.length>=4&&/[\p{L}]{3}/u.test(l.text)&&!/(?:\b(?:varejo|atacado|preco|oferta|promocao|pague|leve|validade|codigo|fardo)\b|R\$)/i.test(normalized(l.text))&&!/^\d+[\d\s/.-]*$/.test(l.text))
     .sort((a,b)=>(b.text.length+b.height*0.3)-(a.text.length+a.height*0.3))[0]?.text.slice(0,180)||'';
   const codes=[...new Set(lines.flatMap(l=>(l.text.match(/(?<!\d)(?:\d{14}|\d{13}|\d{12}|\d{8})(?!\d)/g)||[]).filter(normalizeGtin)))];
-  return {name:description,price:candidate?.value??null,priceSource,barcode:codes.length===1?codes[0]:'',hasWholesale:wholesale.length>0};
+  return {result:{name:description,price:null,priceSource:'',barcode:codes.length===1?codes[0]:'',hasWholesale:wholesale.length>0},candidate,priceSource};
+}
+export function parseLabelTsv(tsv){
+  const {result,candidate,priceSource}=analyzeLabelTsv(tsv);
+  // This pure layout parser is not responsible for confirming an OCR price.
+  // Return only unambiguous high-confidence initial suggestions.
+  if(candidate?.value!=null&&candidate.confidence>=70){result.price=candidate.value;result.priceSource=priceSource;}
+  return result;
+}
+function focusedPrice(tsv){
+  const words=parseWords(tsv).flatMap(l=>l.words);
+  const currency=words.some(w=>/^(?:R\$|Rs|\$|8s|®\$|°\$)$/i.test(w.text)||currencyPrefix.test(w.text));
+  const matches=words.map(w=>({value:priceValue(w.text),confidence:w.confidence,currency})).filter(w=>w.value!==null);
+  if(matches.length!==1)return null;
+  return matches[0];
+}
+export function confirmedPrice(initial,gray,binary){
+  // Agree on the isolated price across two different preprocessing methods.
+  // If the original was very confident but disagrees, abstain rather than
+  // silently replacing a potentially legitimate three-digit price.
+  if(!gray||!binary||gray.value!==binary.value||Math.max(gray.confidence,binary.confidence)<45)return null;
+  if(initial?.value!=null&&initial.confidence>=85&&initial.value!==gray.value)return null;
+  // A low-confidence result without a separate currency sign needs stronger
+  // agreement, not merely the repeated misrecognition of a merged glyph.
+  if((initial?.confidence??0)<70&&!gray.currency&&!binary.currency&&Math.min(gray.confidence,binary.confidence)<75)return null;
+  return gray.value;
+}
+async function verifyPrice(file,dir,bounds,candidate,options){
+  // Geometry comes only from bounded OCR boxes, never from request strings.
+  const padX=Math.max(2,Math.round(candidate.height*.17)),padY=Math.max(2,Math.round(candidate.height*.09));
+  const left=Math.max(0,candidate.left-padX),top=Math.max(0,candidate.top-padY);
+  const right=Math.min(bounds.width,candidate.right+padX),bottom=Math.min(bounds.height,candidate.bottom+padY);
+  if(right<=left||bottom<=top||right-left<8||bottom-top<8)return null;
+  const geometry=`${right-left}x${bottom-top}+${left}+${top}`;
+  const cropped=join(dir,'price.png'),binary=join(dir,'price-binary.png');
+  const limits=['-limit','thread','1','-limit','memory','64MiB','-limit','map','128MiB','-limit','disk','0','-limit','time','4'];
+  // The JPEG is validated and is stored in a private per-request folder.
+  // Use explicit formats and bounded output, and never invoke a shell.
+  try{
+    const focusOptions={...options,timeout:4000};
+    await run('convert',[...limits,'JPEG:'+file,'-crop',geometry,'+repage','-colorspace','gray','-contrast-stretch','1%x1%','-resize','600x400','-bordercolor','white','-border','20','PNG:'+cropped],focusOptions);
+    await run('convert',[...limits,'PNG:'+cropped,'-threshold','55%','PNG:'+binary],focusOptions);
+    const passes=await Promise.allSettled([cropped,binary].map(image=>run('tesseract',[image,'stdout','-l','eng','--psm','7','tsv'],focusOptions)));
+    if(passes.some(pass=>pass.status!=='fulfilled'))return null;
+    return confirmedPrice(candidate,...passes.map(pass=>focusedPrice(pass.value.stdout)));
+  }catch{return null;}
 }
 
 export async function readCartLabel(data){
-  jpegSize(data);
+  const bounds=jpegSize(data);
   if(processing>=1)fail(429,'O leitor está ocupado. Tente novamente em alguns segundos.');
   processing++;
   let dir;
@@ -107,7 +182,13 @@ export async function readCartLabel(data){
       }),
       run('zbarimg',['--quiet','--raw',file],options)
     ]);
-    const result=ocr.status==='fulfilled'?parseLabelTsv(ocr.value.stdout):{name:'',price:null,priceSource:'',barcode:'',hasWholesale:false};
+    const analysis=analyzeLabelTsv(ocr.status==='fulfilled'?ocr.value.stdout:'');
+    const {result,candidate,priceSource}=analysis;
+    if(candidate){
+      const price=await verifyPrice(file,dir,bounds,candidate,options);
+      if(price!==null){result.price=price;result.priceSource=priceSource;}
+    }
+    result.priceUncertain=ocr.status==='fulfilled'&&result.price===null;
     if(barcode.status==='fulfilled'){
       const valid=[...new Set(barcode.value.stdout.split(/\r?\n/).map(s=>s.trim()).filter(normalizeGtin))];
       if(valid.length===1){result.barcode=valid[0];result.barcodeSource='scanner';}

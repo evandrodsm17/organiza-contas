@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {cartTotal,addCartItem,normalizeCartItem,cents,gtinCode,liveCartView} from '../assets/js/live-cart.js';
-import {parseLabelTsv,jpegSize,lookupCartProduct,cartLabelRoute} from '../server/cart-label.mjs';
+import {parseLabelTsv,confirmedPrice,jpegSize,lookupCartProduct,cartLabelRoute} from '../server/cart-label.mjs';
 
 const header='level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext';
-const word=(block,left,top,width,height,text,number=1)=>[5,1,block,1,1,number,left,top,width,height,95,text].join('\t');
+const word=(block,left,top,width,height,text,number=1,confidence=95)=>[5,1,block,1,1,number,left,top,width,height,confidence,text].join('\t');
 const label=(...rows)=>[header,...rows].join('\n');
 
 test('label OCR prefers the retail column; wholesale and pack totals are not the default',()=>{
@@ -16,6 +16,29 @@ test('label OCR prefers the retail column; wholesale and pack totals are not the
  assert.equal(parseLabelTsv(label(word(1,40,40,120,35,'8,90'))).price,8.9);
  assert.equal(parseLabelTsv(label(word(1,40,40,120,35,'8,90'),word(2,300,40,100,35,'9,99'))).price,null);
  assert.equal(parseLabelTsv(label(word(1,40,40,120,35,'Fardo'),word(1,180,40,120,35,'59,94',2))).price,null);
+});
+test('currency glyph OCR errors must not become a speculative price',()=>{
+ const headerRows=[word(1,23,111,89,52,'ARROZ TESTE 5KG'),word(2,74,145,46,16,'Varejo'),word(3,357,148,52,13,'Alacado')];
+ // Coordinates and confidence model the reduced-resolution error: the
+ // printed R$ symbol gets merged with 12,49 as 812,49.
+ const initial=word(4,73,169,141,41,'812,49',1,55);
+ const malformed=word(4,73,169,141,41,'"812,49',1,29);
+ const wholesale=word(5,391,165,78,40,'9,99');
+ for(const row of [initial,malformed]){
+  const result=parseLabelTsv(label(...headerRows,row,wholesale));
+  assert.equal(result.price,null);assert.equal(result.hasWholesale,true);
+ }
+ assert.equal(parseLabelTsv(label(...headerRows,wholesale)).price,null);
+ const bad={value:812.49,confidence:55};
+ const gray={value:12.49,confidence:37,currency:true};
+ const binary={value:12.49,confidence:75,currency:true};
+ assert.equal(confirmedPrice(bad,gray,binary),12.49);
+ assert.equal(confirmedPrice(bad,gray,{...binary,value:812.49}),null);
+ assert.equal(confirmedPrice(bad,gray,null),null);
+ assert.equal(confirmedPrice(bad,{value:812.49,confidence:61},{value:812.49,confidence:65}),null);
+ assert.equal(confirmedPrice({...bad,confidence:96},gray,binary),null);
+ // A legitimate three-digit price must not lose its first digit.
+ assert.equal(confirmedPrice({...bad,confidence:96},{value:812.49,confidence:90,currency:true},{value:812.49,confidence:91,currency:true}),812.49);
 });
 test('cart keeps integer cents, weights, quantities and merges same barcodes only at same sale price',()=>{
  const item={name:'Arroz fictício',barcode:'17896006711251',priceCents:1249,quantity:2,unit:'UN',source:'varejo'};
@@ -48,8 +71,16 @@ import {execFileSync} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
 import {readCartLabel} from '../server/cart-label.mjs';
 function hasTool(name){try{execFileSync(name,['--version'],{stdio:'ignore',timeout:1000});return true;}catch{return false;}}
-test('real OCR on a synthetic retail/wholesale label and barcode when ZBar is available',{skip:!hasTool('tesseract')},async()=>{
+test('real OCR on a synthetic retail/wholesale label and barcode when ZBar is available',{skip:!hasTool('tesseract')||!hasTool('convert')},async()=>{
  const result=await readCartLabel(await readFile(new URL('./fixtures/cart-label.jpg',import.meta.url)));
- assert.match(result.name,/ARROZ TESTE 5KG/i);assert.equal(result.price,12.49);assert.equal(result.priceSource,'varejo');
+ assert.match(result.name,/ARROZ TESTE 5KG/i);assert.equal(result.price,12.49);assert.equal(result.priceSource,'varejo');assert.equal(result.priceUncertain,false);
  if(hasTool('zbarimg')){assert.equal(result.barcode,'7896006711254');assert.equal(result.barcodeSource,'scanner');}
+});
+
+test('compressed label is never replaced by a wholesale or implausibly merged price',{skip:!hasTool('tesseract')||!hasTool('convert')},async()=>{
+ const fixture=await readFile(new URL('./fixtures/cart-label.jpg',import.meta.url));
+ const jpeg=execFileSync('convert',['jpeg:-','-resize','640x','-quality','70','jpeg:-'],{input:fixture,timeout:4000});
+ const result=await readCartLabel(jpeg);
+ assert.ok(result.price===12.49||result.price===null,JSON.stringify(result));
+ assert.equal(result.priceUncertain,result.price===null);
 });
